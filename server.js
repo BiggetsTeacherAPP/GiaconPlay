@@ -1,0 +1,78 @@
+// Giacon Play — servidor da plataforma (login Google + carteira unica de G3C)
+const express = require('express');
+const crypto = require('crypto');
+const { Pool } = require('pg');
+
+const app = express();
+const PORT = process.env.PORT || 3000;
+const { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, PUBLIC_URL, SESSION_SECRET, DATABASE_URL } = process.env;
+const pool = DATABASE_URL ? new Pool({ connectionString: DATABASE_URL, ssl: { rejectUnauthorized: false } }) : null;
+
+// --- sessao: cookie assinado (sem dependencia extra) ---
+const SECRET = SESSION_SECRET || 'troque-isto';
+const sign = v => v + '.' + crypto.createHmac('sha256', SECRET).update(v).digest('base64url');
+const verify = s => { if (!s) return null; const i = s.lastIndexOf('.'); const v = s.slice(0, i); return sign(v) === s ? v : null; };
+const setSession = (res, sub) => res.setHeader('Set-Cookie', `g3=${sign(String(sub))}; HttpOnly; Path=/; SameSite=Lax; Secure; Max-Age=2592000`);
+const getSub = req => { const c = (req.headers.cookie || '').split(';').map(s => s.trim()).find(s => s.startsWith('g3=')); return c ? verify(c.slice(3)) : null; };
+
+app.use(express.static('public'));
+app.get('/healthz', (req, res) => res.json({ ok: true }));
+
+// --- Conta G3: login com Google (mesma chave usada nos outros apps do grupo) ---
+app.get('/auth/google', (req, res) => {
+  const p = new URLSearchParams({
+    client_id: GOOGLE_CLIENT_ID,
+    redirect_uri: `${PUBLIC_URL}/auth/google/callback`,
+    response_type: 'code',
+    scope: 'openid email profile',
+    access_type: 'online',
+    prompt: 'select_account'
+  });
+  res.redirect('https://accounts.google.com/o/oauth2/v2/auth?' + p.toString());
+});
+
+app.get('/auth/google/callback', async (req, res) => {
+  try {
+    const r = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        code: req.query.code,
+        client_id: GOOGLE_CLIENT_ID,
+        client_secret: GOOGLE_CLIENT_SECRET,
+        redirect_uri: `${PUBLIC_URL}/auth/google/callback`,
+        grant_type: 'authorization_code'
+      })
+    });
+    const tok = await r.json();
+    const payload = JSON.parse(Buffer.from(tok.id_token.split('.')[1], 'base64').toString());
+    const { sub, email, name } = payload; // sub = id unico do Google (chave da Conta G3)
+    if (pool) {
+      await pool.query(
+        'insert into usuarios(google_sub,email,nome) values($1,$2,$3) on conflict(google_sub) do update set email=excluded.email, nome=excluded.nome',
+        [sub, email, name || '']
+      );
+    }
+    setSession(res, sub);
+    res.redirect('/');
+  } catch (e) {
+    console.error(e);
+    res.status(500).send('Erro no login com Google');
+  }
+});
+
+app.post('/logout', (req, res) => { res.setHeader('Set-Cookie', 'g3=; Path=/; Max-Age=0'); res.json({ ok: true }); });
+
+// --- carteira unica (saldo guardado em MILESIMOS de G3C, inteiro) ---
+app.get('/api/me', async (req, res) => {
+  const sub = getSub(req);
+  if (!sub) return res.json({ loggedIn: false });
+  let email = null, saldoMil = 0;
+  if (pool) {
+    const q = await pool.query('select email, saldo_milesimos from usuarios where google_sub=$1', [sub]);
+    if (q.rows[0]) { email = q.rows[0].email; saldoMil = Number(q.rows[0].saldo_milesimos) || 0; }
+  }
+  res.json({ loggedIn: true, email, saldoG3C: saldoMil / 1000, saldoMilesimos: saldoMil });
+});
+
+app.listen(PORT, () => console.log('Giacon Play rodando na porta ' + PORT));

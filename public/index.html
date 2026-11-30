@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Giacon Play</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;}
+  :root{--bg:#0a0e1a;--card:#141d33;--line:#243049;--gold:#f5c518;--gold2:#e0a106;--txt:#eef2fb;--mut:#93a1c0;}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--txt);min-height:100vh;-webkit-font-smoothing:antialiased;}
+  .wrap{max-width:900px;margin:0 auto;padding:0 18px;}
+  header{display:flex;align-items:center;justify-content:space-between;padding:16px 18px;border-bottom:1px solid var(--line);position:sticky;top:0;background:rgba(10,14,26,.92);backdrop-filter:blur(8px);z-index:5;}
+  .logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:20px;}
+  .logo .mark{width:34px;height:34px;border-radius:9px;background:linear-gradient(145deg,var(--gold),var(--gold2));display:flex;align-items:center;justify-content:center;color:#2a2000;font-size:18px;}
+  .logo span{color:var(--gold);}
+  .wallet{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:30px;padding:7px 14px;font-weight:700;font-size:14px;}
+  .wallet .c{width:20px;height:20px;border-radius:50%;background:linear-gradient(145deg,var(--gold),var(--gold2));color:#2a2000;font-size:10px;font-weight:800;display:flex;align-items:center;justify-content:center;}
+  .hero{text-align:center;padding:52px 0 32px;}
+  .hero h1{font-size:38px;font-weight:800;letter-spacing:-1.5px;line-height:1.1;background:linear-gradient(90deg,#fff,var(--gold));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;}
+  .hero p{color:var(--mut);font-size:17px;margin:14px auto 0;max-width:520px;}
+  .gbtn{margin-top:22px;display:inline-flex;align-items:center;gap:10px;background:#fff;color:#1a1a1a;font-weight:700;font-size:15px;border:none;border-radius:12px;padding:13px 22px;cursor:pointer;text-decoration:none;}
+  .gbtn .g{width:20px;height:20px;border-radius:50%;background:conic-gradient(from -45deg,#ea4335 0 25%,#fbbc05 0 50%,#34a853 0 75%,#4285f4 0);display:inline-block;}
+  h2{font-size:14px;letter-spacing:2px;text-transform:uppercase;color:var(--gold);margin:12px 0 16px;}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:16px;padding-bottom:50px;}
+  .game{background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden;transition:transform .18s,border-color .18s;cursor:pointer;}
+  .game:hover{transform:translateY(-4px);border-color:var(--gold2);}
+  .art{height:116px;display:flex;align-items:center;justify-content:center;font-size:50px;position:relative;}
+  .g1{background:radial-gradient(circle at 50% 40%,#1c6b3a,#0c3a1f);}
+  .g2{background:radial-gradient(circle at 50% 40%,#7a2230,#3a0f16);}
+  .g3{background:radial-gradient(circle at 50% 40%,#23314f,#111a2e);}
+  .g4{background:radial-gradient(circle at 50% 40%,#53408a,#241a42);}
+  .body{padding:14px 16px 18px;}
+  .nm{font-size:17px;font-weight:700;}
+  .st{font-size:12px;margin-top:4px;color:var(--mut);}
+  .tag{position:absolute;top:10px;right:10px;font-size:10px;font-weight:700;text-transform:uppercase;padding:4px 9px;border-radius:20px;}
+  .on{background:rgba(46,204,113,.18);color:#6ee7a0;border:1px solid #2ecc71;}
+  .soon{background:rgba(147,161,192,.14);color:var(--mut);border:1px solid var(--line);}
+  footer{border-top:1px solid var(--line);padding:24px 0;color:var(--mut);font-size:13px;text-align:center;}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo"><div class="mark">G</div>Giacon <span>Play</span></div>
+  <div class="wallet"><div class="c">G3</div><span id="bal">—</span> G3C</div>
+</header>
+<div class="wrap">
+  <section class="hero">
+    <h1>Uma conta. Uma carteira.<br>Todos os jogos.</h1>
+    <p id="sub">Entre com o Google e seu saldo de G3C vale em todos os jogos.</p>
+    <a class="gbtn" id="login" href="/auth/google"><span class="g"></span> Entrar com Google</a>
+  </section>
+  <h2>Estante de jogos</h2>
+  <div class="grid">
+    <div class="game" onclick="abrir('sinuca')"><div class="art g1">🎱<span class="tag on">Jogar</span></div><div class="body"><div class="nm">Sinuca</div><div class="st">Bola 8 em 3D</div></div></div>
+    <div class="game" onclick="abrir('onriver')"><div class="art g4">✈️<span class="tag on">Jogar</span></div><div class="body"><div class="nm">On the River</div><div class="st">Aviãozinho retrô</div></div></div>
+    <div class="game"><div class="art g2">🃏<span class="tag soon">Em breve</span></div><div class="body"><div class="nm">Truco</div><div class="st">Grátis, com publicidade</div></div></div>
+    <div class="game"><div class="art g3">🁫<span class="tag soon">Em breve</span></div><div class="body"><div class="nm">Dominó</div><div class="st">Partidas rápidas</div></div></div>
+  </div>
+</div>
+<footer>Giacon Play · plataforma de jogos da G3 Company · login único pelo Google · carteira única de G3C</footer>
+<script>
+  async function carregar(){
+    try{
+      const r = await fetch('/api/me');
+      const d = await r.json();
+      if(d.loggedIn){
+        document.getElementById('bal').textContent = (d.saldoG3C ?? 0).toLocaleString('pt-BR',{maximumFractionDigits:3});
+        const btn = document.getElementById('login');
+        btn.textContent = 'Conectado' + (d.email ? ' — ' + d.email : '');
+        btn.removeAttribute('href');
+        document.getElementById('sub').textContent = 'Você está conectado. Seu saldo vale em todos os jogos.';
+      } else {
+        document.getElementById('bal').textContent = '0';
+      }
+    }catch(e){ document.getElementById('bal').textContent = '0'; }
+  }
+  function abrir(jogo){
+    // os jogos entram como modulos em /games/<jogo>. Por enquanto, placeholder.
+    alert('O jogo "'+jogo+'" entra aqui como módulo da plataforma, usando o mesmo saldo de G3C.');
+  }
+  carregar();
+</script>
+</body>
+</html>

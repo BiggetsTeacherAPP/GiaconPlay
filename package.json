@@ -1,0 +1,14 @@
+{
+  "name": "giacon-play",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Giacon Play — plataforma de jogos da G3 com login Google e carteira unica de G3C",
+  "scripts": {
+    "start": "node server.js",
+    "db:init": "node scripts/db-init.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "pg": "^8.11.5"
+  }
+}
