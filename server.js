@@ -26,6 +26,7 @@ async function initDb() {
 }
 initDb();
 
+app.use(express.json());
 app.use(express.static('public'));
 app.get('/healthz', (req, res) => res.json({ ok: true }));
 
@@ -84,6 +85,23 @@ app.get('/api/me', async (req, res) => {
     if (q.rows[0]) { email = q.rows[0].email; saldoMil = Number(q.rows[0].saldo_milesimos) || 0; }
   }
   res.json({ loggedIn: true, email, saldoG3C: saldoMil / 1000, saldoMilesimos: saldoMil });
+});
+
+// credita a carteira (valores em MILESIMOS de G3C) — usado pelos jogos
+app.post('/api/wallet/credit', async (req, res) => {
+  const sub = getSub(req);
+  if (!sub) return res.status(401).json({ error: 'nao logado' });
+  if (!pool) return res.status(503).json({ error: 'sem banco' });
+  const mil = Math.round(Number(req.body && req.body.milesimos));
+  const appName = String((req.body && req.body.app) || '').slice(0, 40);
+  const tipo = String((req.body && req.body.tipo) || 'premio').slice(0, 20);
+  if (!Number.isFinite(mil) || mil <= 0 || mil > 100000000) return res.status(400).json({ error: 'valor invalido' });
+  try {
+    const q = await pool.query('update usuarios set saldo_milesimos = saldo_milesimos + $1 where google_sub = $2 returning saldo_milesimos', [mil, sub]);
+    await pool.query('insert into movimentos(google_sub, tipo, milesimos, app) values($1,$2,$3,$4)', [sub, tipo, mil, appName]);
+    const saldoMil = Number(q.rows[0].saldo_milesimos);
+    res.json({ ok: true, saldoMilesimos: saldoMil, saldoG3C: saldoMil / 1000 });
+  } catch (e) { console.error(e); res.status(500).json({ error: 'falha' }); }
 });
 
 app.listen(PORT, () => console.log('Giacon Play rodando na porta ' + PORT));

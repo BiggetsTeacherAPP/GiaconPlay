@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>On the River — Giacon Play</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  body{background:#070b14;color:#eaf2ff;font-family:"Courier New",monospace;display:flex;flex-direction:column;align-items:center;min-height:100vh;user-select:none;}
+  .top{width:100%;max-width:380px;display:flex;align-items:center;justify-content:space-between;padding:10px 14px;}
+  .brand{font-weight:800;letter-spacing:1px;font-size:14px;text-decoration:none;color:#eaf2ff;}
+  .brand b{color:#f5c518;}
+  .coins{font-size:13px;color:#f5c518;font-weight:700;}
+  .stage{position:relative;width:100%;max-width:380px;}
+  canvas{display:block;width:100%;height:auto;background:#0a1a2f;border-top:1px solid #1b2b45;border-bottom:1px solid #1b2b45;touch-action:none;}
+  .hud{position:absolute;top:8px;left:10px;right:10px;display:flex;justify-content:space-between;font-size:12px;font-weight:700;pointer-events:none;text-shadow:0 1px 2px #000;}
+  .fuelwrap{position:absolute;top:26px;left:10px;right:10px;height:8px;background:#0e1830;border:1px solid #273349;border-radius:4px;overflow:hidden;pointer-events:none;}
+  .fuel{height:100%;width:100%;background:linear-gradient(90deg,#ff5c5c,#f5c518,#2ecc71);transition:width .1s;}
+  .hint{max-width:380px;padding:12px 16px;color:#8aa0c4;font-size:12px;text-align:center;line-height:1.5;}
+</style>
+</head>
+<body>
+  <div class="top"><a class="brand" href="/">← Giacon <b>Play</b></a><div class="coins">Carteira <span id="saldo">—</span> · run <span id="coinHud">0</span></div></div>
+  <div class="stage">
+    <canvas id="cv" width="360" height="600"></canvas>
+    <div class="hud"><span id="sc">0</span><span id="best"></span></div>
+    <div class="fuelwrap"><div class="fuel" id="fuel"></div></div>
+  </div>
+  <div class="hint">Arraste pra pilotar · o avião atira sozinho · passe sobre o <b style="color:#f5c518">F</b> pra abastecer · não bata nas margens nem nos inimigos. O G3C ganhado cai na sua carteira ao fim da partida.</div>
+
+<script>
+(function(){
+  var cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+  var W=360,H=600,STEP=12;
+  var banks,bullets,foes,fuels,ups,px,py,state,score,fuel,speed,topY,topCx,topHw,tFoe,tFuel,tShot,tUp,wlvl,ptrX,keyL,keyR,best=0,dragging=false,lastX=0;
+  function rnd(a,b){return a+Math.random()*(b-a);}
+  function cl(v,a,b){return v<a?a:v>b?b:v;}
+
+  function reset(){
+    banks=[];bullets=[];foes=[];fuels=[];ups=[];
+    px=W/2;py=H-70;score=0;fuel=100;speed=1.7;
+    var cx=W/2,hw=115;topY=H;
+    var n=Math.ceil(H/STEP)+3;
+    for(var i=0;i<n;i++){
+      var y=H-i*STEP;banks.push({y:y,cx:cx,hw:hw});
+      if(y<topY){topY=y;topCx=cx;topHw=hw;}
+      cx=cl(cx+rnd(-7,7),90,W-90);hw=cl(hw+rnd(-4,4),60,130);
+    }
+    tFoe=0;tFuel=0;tShot=0;tUp=0;wlvl=1;ptrX=null;keyL=keyR=false;
+  }
+  function bandAt(y){var best=banks[0],bd=1e9;for(var i=0;i<banks.length;i++){var d=Math.abs(banks[i].y-y);if(d<bd){bd=d;best=banks[i];}}return best;}
+
+  function start(){reset();state='play';}
+  function over(){state='dead';best=Math.max(best,Math.floor(score));creditWallet(Math.floor(score/50));}
+  function creditWallet(g3c){
+    if(!g3c)return;
+    fetch('/api/wallet/credit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({milesimos:g3c*1000,app:'onriver',tipo:'premio'})})
+      .then(function(r){return r.json();})
+      .then(function(d){if(d&&d.saldoG3C!=null){var el=document.getElementById('saldo');if(el)el.textContent=d.saldoG3C.toLocaleString('pt-BR',{maximumFractionDigits:3});}})
+      .catch(function(){});
+  }
+
+  // input
+  function px_to(x){var r=cv.getBoundingClientRect();return (x-r.left)/r.width*W;}
+  cv.addEventListener('pointerdown',function(e){e.preventDefault();if(state!=='play'){start();}dragging=true;lastX=px_to(e.clientX);});
+  cv.addEventListener('pointermove',function(e){if(!dragging)return;e.preventDefault();var x=px_to(e.clientX);px=cl(px+(x-lastX),12,W-12);lastX=x;});
+  window.addEventListener('pointerup',function(){dragging=false;});
+  window.addEventListener('keydown',function(e){if(e.key==='ArrowLeft'||e.key==='a')keyL=true;if(e.key==='ArrowRight'||e.key==='d')keyR=true;if((e.key===' '||e.key==='Enter')&&state!=='play')start();});
+  window.addEventListener('keyup',function(e){if(e.key==='ArrowLeft'||e.key==='a')keyL=false;if(e.key==='ArrowRight'||e.key==='d')keyR=false;});
+
+  function update(dt){
+    if(state!=='play')return;
+    speed=1.7+Math.min(score/4000,1.8);
+    for(var i=0;i<banks.length;i++){
+      banks[i].y+=speed;
+      if(banks[i].y>=H+STEP){
+        var ncx=cl(topCx+rnd(-7,7),90,W-90),nhw=cl(topHw+rnd(-4,4),60,130);
+        banks[i].y=topY-STEP;banks[i].cx=ncx;banks[i].hw=nhw;
+        topY=banks[i].y;topCx=ncx;topHw=nhw;
+      }
+    }
+    px+=(keyR?3.4:0)-(keyL?3.4:0);
+    px=cl(px,12,W-12);
+    fuel-=0.03*speed;
+    tFoe-=dt;if(tFoe<=0){tFoe=rnd(0.7,1.4);var b=bandAt(topY);var fx=cl(b.cx+rnd(-b.hw*0.6,b.hw*0.6),b.cx-b.hw+14,b.cx+b.hw-14);var heli=Math.random()<0.4;foes.push({x:fx,y:topY-10,type:heli?'h':'b',vx:heli?0:rnd(-0.6,0.6),alive:true});}
+    tFuel-=dt;if(tFuel<=0){tFuel=rnd(2.2,3.6);var b2=bandAt(topY);fuels.push({x:cl(b2.cx+rnd(-b2.hw*0.5,b2.hw*0.5),b2.cx-b2.hw+16,b2.cx+b2.hw-16),y:topY-10});}
+    tUp-=dt;if(tUp<=0){var nearF=false;for(var k=0;k<fuels.length;k++){if(fuels[k].y<190)nearF=true;}if(nearF){tUp=rnd(1.5,2.5);}else{tUp=rnd(8,13);var b3=bandAt(topY);ups.push({x:cl(b3.cx+rnd(-b3.hw*0.5,b3.hw*0.5),b3.cx-b3.hw+16,b3.cx+b3.hw-16),y:topY-10});}}
+    tShot-=dt;if(tShot<=0){tShot=wlvl>=3?0.11:(wlvl>=2?0.14:0.17);if(wlvl>=3){bullets.push({x:px-7,y:py-12});bullets.push({x:px,y:py-16});bullets.push({x:px+7,y:py-12});}else if(wlvl>=2){bullets.push({x:px-6,y:py-14});bullets.push({x:px+6,y:py-14});}else{bullets.push({x:px,y:py-16});}}
+    for(var i=0;i<bullets.length;i++)bullets[i].y-=6;
+    for(var i=0;i<foes.length;i++){var f=foes[i];f.y+=speed;if(f.type==='b'){f.x+=f.vx;var bb=bandAt(f.y);if(f.x<bb.cx-bb.hw+10||f.x>bb.cx+bb.hw-10)f.vx*=-1;}}
+    for(var i=0;i<fuels.length;i++)fuels[i].y+=speed;
+    for(var i=0;i<ups.length;i++)ups[i].y+=speed;
+    for(var i=0;i<bullets.length;i++){for(var j=0;j<foes.length;j++){var f=foes[j];if(f.alive&&Math.abs(bullets[i].x-f.x)<13&&Math.abs(bullets[i].y-f.y)<13){f.alive=false;bullets[i].y=-99;score+=f.type==='h'?60:50;}}}
+    for(var i=0;i<foes.length;i++){var f=foes[i];if(f.alive&&Math.abs(f.x-px)<15&&Math.abs(f.y-py)<13){return over();}}
+    for(var i=0;i<fuels.length;i++){var u=fuels[i];if(Math.abs(u.x-px)<24&&Math.abs(u.y-py)<32)fuel=Math.min(100,fuel+3.4);}
+    for(var i=0;i<ups.length;i++){var p=ups[i];if(Math.abs(p.x-px)<20&&Math.abs(p.y-py)<24){p.got=true;wlvl=Math.min(3,wlvl+1);score+=20;}}
+    var band=bandAt(py);
+    if(px-10<band.cx-band.hw||px+10>band.cx+band.hw)return over();
+    if(fuel<=0)return over();
+    bullets=bullets.filter(function(b){return b.y>-20;});
+    foes=foes.filter(function(f){return f.alive&&f.y<H+30;});
+    fuels=fuels.filter(function(u){return u.y<H+30;});
+    ups=ups.filter(function(p){return !p.got&&p.y<H+30;});
+    score+=0.06*speed;
+  }
+
+  function draw(){
+    ctx.fillStyle='#0a1a2f';ctx.fillRect(0,0,W,H);
+    var pts=banks.slice().sort(function(a,b){return a.y-b.y;});
+    var n=pts.length;
+    ctx.fillStyle='#1c7d3a';
+    ctx.beginPath();ctx.moveTo(-2,pts[0].y-STEP);
+    for(var i=0;i<n;i++)ctx.lineTo(pts[i].cx-pts[i].hw,pts[i].y);
+    ctx.lineTo(-2,pts[n-1].y+STEP);ctx.closePath();ctx.fill();
+    ctx.beginPath();ctx.moveTo(W+2,pts[0].y-STEP);
+    for(var i=0;i<n;i++)ctx.lineTo(pts[i].cx+pts[i].hw,pts[i].y);
+    ctx.lineTo(W+2,pts[n-1].y+STEP);ctx.closePath();ctx.fill();
+    ctx.strokeStyle='#2ecc71';ctx.lineWidth=3;ctx.lineJoin='round';
+    ctx.beginPath();for(var i=0;i<n;i++){if(i)ctx.lineTo(pts[i].cx-pts[i].hw,pts[i].y);else ctx.moveTo(pts[i].cx-pts[i].hw,pts[i].y);}ctx.stroke();
+    ctx.beginPath();for(var i=0;i<n;i++){if(i)ctx.lineTo(pts[i].cx+pts[i].hw,pts[i].y);else ctx.moveTo(pts[i].cx+pts[i].hw,pts[i].y);}ctx.stroke();
+    for(var i=0;i<fuels.length;i++){var u=fuels[i];ctx.fillStyle='#e0a106';ctx.fillRect(u.x-11,u.y-14,22,28);ctx.fillStyle='#2a1a00';ctx.font='bold 16px monospace';ctx.textAlign='center';ctx.fillText('F',u.x,u.y+6);}
+    for(var i=0;i<ups.length;i++){var p=ups[i];ctx.fillStyle='#9b6bff';ctx.beginPath();ctx.arc(p.x,p.y,11,0,7);ctx.fill();ctx.fillStyle='#fff';ctx.font='bold 15px monospace';ctx.textAlign='center';ctx.fillText('+',p.x,p.y+5);}
+    for(var i=0;i<foes.length;i++){var f=foes[i];if(!f.alive)continue;if(f.type==='h'){ctx.fillStyle='#ff5c5c';ctx.fillRect(f.x-10,f.y-4,20,8);ctx.fillRect(f.x-2,f.y-9,4,6);ctx.fillStyle='#ffd0d0';ctx.fillRect(f.x-13,f.y-6,26,2);}else{ctx.fillStyle='#d6e2ff';ctx.fillRect(f.x-12,f.y-5,24,10);ctx.fillStyle='#4a9eff';ctx.fillRect(f.x-5,f.y-9,10,5);}}
+    ctx.fillStyle='#f5c518';for(var i=0;i<bullets.length;i++)ctx.fillRect(bullets[i].x-1.5,bullets[i].y-6,3,8);
+    (function(){var x=px,y=py,fl=6+Math.random()*5;
+      ctx.fillStyle='#ff8a3c';ctx.beginPath();ctx.moveTo(x-4,y+10);ctx.lineTo(x,y+10+fl);ctx.lineTo(x+4,y+10);ctx.closePath();ctx.fill();
+      ctx.fillStyle='#ffd23c';ctx.beginPath();ctx.moveTo(x-2,y+10);ctx.lineTo(x,y+10+fl*0.6);ctx.lineTo(x+2,y+10);ctx.closePath();ctx.fill();
+      ctx.fillStyle='#c9a100';ctx.beginPath();ctx.moveTo(x-13,y+6);ctx.lineTo(x-3,y-2);ctx.lineTo(x-3,y+8);ctx.closePath();ctx.fill();ctx.beginPath();ctx.moveTo(x+13,y+6);ctx.lineTo(x+3,y-2);ctx.lineTo(x+3,y+8);ctx.closePath();ctx.fill();
+      ctx.fillStyle='#f5c518';ctx.beginPath();ctx.moveTo(x,y-16);ctx.lineTo(x-5,y+2);ctx.lineTo(x-4,y+11);ctx.lineTo(x+4,y+11);ctx.lineTo(x+5,y+2);ctx.closePath();ctx.fill();
+      ctx.fillStyle='#c9a100';ctx.beginPath();ctx.moveTo(x-6,y+11);ctx.lineTo(x,y+6);ctx.lineTo(x+6,y+11);ctx.lineTo(x+3,y+13);ctx.lineTo(x-3,y+13);ctx.closePath();ctx.fill();
+      ctx.fillStyle='#8fd0ff';ctx.beginPath();ctx.ellipse(x,y-4,2.5,5,0,0,7);ctx.fill();
+    })();
+    document.getElementById('sc').textContent=Math.floor(score);
+    document.getElementById('coinHud').textContent=Math.floor(score/50);
+    document.getElementById('best').textContent=best?('rec '+best):'';
+    document.getElementById('fuel').style.width=Math.max(0,fuel)+'%';
+    if(state==='play'){ctx.fillStyle='#8aa0c4';ctx.font='bold 11px monospace';ctx.textAlign='left';ctx.fillText('TIRO x'+wlvl,8,H-8);}
+    if(state!=='play'){
+      ctx.fillStyle='rgba(5,9,18,.78)';ctx.fillRect(0,0,W,H);
+      ctx.fillStyle='#f5c518';ctx.textAlign='center';ctx.font='bold 34px monospace';
+      ctx.fillText(state==='menu'?'ON THE RIVER':'FIM DE JOGO',W/2,H/2-40);
+      ctx.fillStyle='#eaf2ff';ctx.font='15px monospace';
+      if(state==='dead'){ctx.fillText('Pontos: '+Math.floor(score)+'   G3C: '+Math.floor(score/50),W/2,H/2);}
+      ctx.fillStyle='#8aa0c4';ctx.font='13px monospace';
+      ctx.fillText('Toque para '+(state==='menu'?'começar':'jogar de novo'),W/2,H/2+34);
+      ctx.fillStyle='#5f6f8c';ctx.font='11px monospace';
+      ctx.fillText('Giacon Play',W/2,H-16);
+    }
+  }
+
+  var last=0;
+  function loop(ts){var dt=Math.min((ts-last)/1000||0,0.05);last=ts;update(dt);draw();requestAnimationFrame(loop);}
+  reset();state='menu';requestAnimationFrame(loop);
+})();
+</script>
+<script>
+  fetch('/api/me').then(function(r){return r.json();}).then(function(d){
+    var el=document.getElementById('saldo');
+    if(el)el.textContent = d.loggedIn ? ((d.saldoG3C||0).toLocaleString('pt-BR',{maximumFractionDigits:3})) : 'entre';
+  }).catch(function(){});
+</script>
+</body>
+</html>

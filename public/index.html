@@ -75,8 +75,9 @@
     }catch(e){ document.getElementById('bal').textContent = '0'; }
   }
   function abrir(jogo){
-    // os jogos entram como modulos em /games/<jogo>. Por enquanto, placeholder.
-    alert('O jogo "'+jogo+'" entra aqui como módulo da plataforma, usando o mesmo saldo de G3C.');
+    if(jogo==='onriver'){ location.href='/games/onriver.html'; return; }
+    if(jogo==='sinuca'){ window.open('https://claude.ai/artifact/6wc2Z568D46wzBeNLXKZ1t','_blank'); return; }
+    alert('Em breve na Giacon Play.');
   }
   carregar();
 </script>
