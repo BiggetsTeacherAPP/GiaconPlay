@@ -15,6 +15,17 @@ const verify = s => { if (!s) return null; const i = s.lastIndexOf('.'); const v
 const setSession = (res, sub) => res.setHeader('Set-Cookie', `g3=${sign(String(sub))}; HttpOnly; Path=/; SameSite=Lax; Secure; Max-Age=2592000`);
 const getSub = req => { const c = (req.headers.cookie || '').split(';').map(s => s.trim()).find(s => s.startsWith('g3=')); return c ? verify(c.slice(3)) : null; };
 
+// cria as tabelas automaticamente ao subir (idempotente)
+async function initDb() {
+  if (!pool) return;
+  try {
+    const fs = require('fs');
+    await pool.query(fs.readFileSync(__dirname + '/db/schema.sql', 'utf8'));
+    console.log('Banco pronto.');
+  } catch (e) { console.error('Falha ao iniciar o banco:', e.message); }
+}
+initDb();
+
 app.use(express.static('public'));
 app.get('/healthz', (req, res) => res.json({ ok: true }));
 
