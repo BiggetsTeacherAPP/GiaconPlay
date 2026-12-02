@@ -79,7 +79,7 @@
         topY=banks[i].y;topCx=ncx;topHw=nhw;
       }
     }
-    px+=(keyR?3.4:0)-(keyL?3.4:0);
+    px+=(keyR?2.0:0)-(keyL?2.0:0);
     px=cl(px,12,W-12);
     fuel-=0.03*speed;
     tFoe-=dt;if(tFoe<=0){tFoe=rnd(0.7,1.4);var b=bandAt(topY);var fx=cl(b.cx+rnd(-b.hw*0.6,b.hw*0.6),b.cx-b.hw+14,b.cx+b.hw-14);var heli=Math.random()<0.4;foes.push({x:fx,y:topY-10,type:heli?'h':'b',vx:heli?0:rnd(-0.6,0.6),alive:true,tFire:rnd(1.0,2.0)});}
