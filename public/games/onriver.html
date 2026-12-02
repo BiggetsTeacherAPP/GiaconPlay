@@ -82,7 +82,7 @@
     px+=(keyR?3.4:0)-(keyL?3.4:0);
     px=cl(px,12,W-12);
     fuel-=0.03*speed;
-    tFoe-=dt;if(tFoe<=0){tFoe=rnd(0.7,1.4);var b=bandAt(topY);var fx=cl(b.cx+rnd(-b.hw*0.6,b.hw*0.6),b.cx-b.hw+14,b.cx+b.hw-14);var heli=Math.random()<0.4;foes.push({x:fx,y:topY-10,type:heli?'h':'b',vx:heli?0:rnd(-0.6,0.6),alive:true});}
+    tFoe-=dt;if(tFoe<=0){tFoe=rnd(0.7,1.4);var b=bandAt(topY);var fx=cl(b.cx+rnd(-b.hw*0.6,b.hw*0.6),b.cx-b.hw+14,b.cx+b.hw-14);var heli=Math.random()<0.4;foes.push({x:fx,y:topY-10,type:heli?'h':'b',vx:heli?0:rnd(-0.6,0.6),alive:true,tFire:rnd(1.0,2.0)});}
     tFuel-=dt;if(tFuel<=0){tFuel=rnd(2.2,3.6);var b2=bandAt(topY);fuels.push({x:cl(b2.cx+rnd(-b2.hw*0.5,b2.hw*0.5),b2.cx-b2.hw+16,b2.cx+b2.hw-16),y:topY-10});}
     tUp-=dt;if(tUp<=0){tUp=rnd(5,8);var b3=bandAt(topY);var ux=cl(b3.cx+rnd(-b3.hw*0.5,b3.hw*0.5),b3.cx-b3.hw+16,b3.cx+b3.hw-16);for(var k=0;k<fuels.length;k++){if(fuels[k].y<topY+50&&Math.abs(fuels[k].x-ux)<42){ux=cl(2*b3.cx-ux,b3.cx-b3.hw+16,b3.cx+b3.hw-16);break;}}ups.push({x:ux,y:topY-10,k:Math.random()<0.3?'-':'+'});}
     tIsle-=dt;if(tIsle<=0){tIsle=rnd(2.6,4.2);var bi=bandAt(topY);var iw=rnd(24,40);if(bi.hw>iw+36){var ix=cl(bi.cx+(Math.random()<0.5?-1:1)*rnd(10,bi.hw-iw-16),bi.cx-bi.hw+iw+14,bi.cx+bi.hw-iw-14);isles.push({x:ix,y:topY-22,rw:iw,rh:rnd(24,38)});}}
@@ -92,7 +92,8 @@
     for(var i=0;i<bullets.length;i++)bullets[i].y-=6;
     for(var i=0;i<foes.length;i++){var f=foes[i];
       if(f.type==='w'){f.y+=speed+f.dove;f.x+=cl((px-f.x)*0.02,-1.1,1.1);f.tFire-=dt;if(f.tFire<=0&&f.y>10&&f.y<H-130){f.tFire=rnd(1.1,1.7);for(var e=-1;e<=1;e++){ebul.push({x:f.x+e*6,y:f.y+11,vx:e*0.9+(px-f.x)*0.01,vy:4.2});}}}
-      else{f.y+=speed;if(f.type==='b'){f.x+=f.vx;var bb=bandAt(f.y);if(f.x<bb.cx-bb.hw+10||f.x>bb.cx+bb.hw-10)f.vx*=-1;}}
+      else{f.y+=speed;if(f.type==='b'){f.x+=f.vx;var bb=bandAt(f.y);if(f.x<bb.cx-bb.hw+10||f.x>bb.cx+bb.hw-10)f.vx*=-1;}
+        if(f.tFire!=null){f.tFire-=dt;if(f.tFire<=0&&f.y>10&&f.y<py-40){f.tFire=2.0;var dx=px-f.x,dy=py-f.y,d=Math.hypot(dx,dy)||1;ebul.push({x:f.x,y:f.y+6,vx:dx/d*3.4,vy:dy/d*3.4});}}}
     }
     for(var i=0;i<isles.length;i++)isles[i].y+=speed;
     for(var i=0;i<mines.length;i++)mines[i].y+=speed;
