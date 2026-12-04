@@ -29,6 +29,7 @@
   .g2{background:radial-gradient(circle at 50% 40%,#7a2230,#3a0f16);}
   .g3{background:radial-gradient(circle at 50% 40%,#23314f,#111a2e);}
   .g4{background:radial-gradient(circle at 50% 40%,#53408a,#241a42);}
+  .g5{background:radial-gradient(circle at 50% 40%,#8a1f5a,#2a0820);}
   .body{padding:14px 16px 18px;}
   .nm{font-size:17px;font-weight:700;}
   .st{font-size:12px;margin-top:4px;color:var(--mut);}
@@ -51,6 +52,7 @@
   </section>
   <h2>Estante de jogos</h2>
   <div class="grid">
+    <div class="game" onclick="abrir('poker')"><div class="art g5">♠️<span class="tag on">Novo</span></div><div class="body"><div class="nm">Poker</div><div class="st">Texas Hold'em, mesa de 6</div></div></div>
     <div class="game" onclick="abrir('onriver')"><div class="art g4">✈️<span class="tag on">Jogar</span></div><div class="body"><div class="nm">On the River</div><div class="st">Aviãozinho retrô</div></div></div>
     <div class="game" onclick="abrir('sinuca')"><div class="art g1">🎱<span class="tag on">Jogar</span></div><div class="body"><div class="nm">Sinuca</div><div class="st">Bola 8 em 3D</div></div></div>
     <div class="game" onclick="abrir('truco')"><div class="art g2">🃏<span class="tag on">Jogar</span></div><div class="body"><div class="nm">Truco</div><div class="st">Paulista, em dupla</div></div></div>
@@ -75,6 +77,7 @@
     }catch(e){ document.getElementById('bal').textContent = '0'; }
   }
   function abrir(jogo){
+    if(jogo==='poker'){ location.href='/games/poker.html'; return; }
     if(jogo==='onriver'){ location.href='/games/onriver.html'; return; }
     if(jogo==='sinuca'){ window.open('https://claude.ai/artifact/6wc2Z568D46wzBeNLXKZ1t','_blank'); return; }
     if(jogo==='truco'){ window.open('https://claude.ai/artifact/9zniaHaQT5wQ4sQ6jgmghU','_blank'); return; }
