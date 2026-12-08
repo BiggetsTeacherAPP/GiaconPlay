@@ -26,3 +26,6 @@ create table if not exists amigos (
   criado_em  timestamptz not null default now(),
   primary key (dono, amigo)
 );
+
+-- foto de perfil (JPEG pequeno, 160x160), mostrada no poker online no lugar do boneco
+alter table usuarios add column if not exists foto bytea;

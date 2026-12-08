@@ -80,6 +80,22 @@ function shuffled() {
 // ---------- salas ----------
 const rooms = new Map();
 const subRoom = new Map();   // google_sub -> código da sala em que está
+// fotos de perfil: guardadas por uma chave aleatória e servidas em /api/foto/:chave
+const photos = new Map();
+function putPhoto(buf) {
+  const key = crypto.randomBytes(9).toString('base64url');
+  photos.set(key, buf);
+  if (photos.size > 3000) photos.delete(photos.keys().next().value);
+  return key;
+}
+// só aceita JPEG pequeno (o navegador já reduz para 160×160 antes de mandar)
+function parsePhoto(data) {
+  const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(String(data || ''));
+  if (!m) return null;
+  const buf = Buffer.from(m[1], 'base64');
+  if (buf.length < 500 || buf.length > 60000 || buf[0] !== 0xff || buf[1] !== 0xd8 || buf[2] !== 0xff) return null;
+  return buf;
+}
 const presence = new Map();  // google_sub -> conexões abertas (online)
 const pidToSub = new Map();  // id público curto -> google_sub (nunca mandamos o sub para o navegador)
 const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -123,7 +139,7 @@ class Room {
   join(token, name, ws, who = {}) {
     this.lastSeen = Date.now();
     let p = token && this.players.get(token);
-    if (p) { p.ws = ws; p.connected = true; p.leaving = false; if (who.sub) Object.assign(p, who); return p; }
+    if (p) { p.ws = ws; p.connected = true; p.leaving = false; if (who.sub) Object.assign(p, { sub: who.sub, pid: who.pid, favs: who.favs }); if (who.photo) p.photo = who.photo; return p; }
     const humans = [...this.players.values()].length;
     if (humans >= SEATS) return null;
     p = { token: crypto.randomUUID(), name: this.uniqueName(cleanName(name)), human: true, ws, connected: true, chips: START, hole: [], bet: 0, total: 0, seat: -1, ...who };
@@ -166,7 +182,7 @@ class Room {
       hi: [...this.hi], act, waiting: !!viewer && viewer.seat < 0,
       rebuy: !!viewer && viewer.seat >= 0 && viewer.chips <= 0 && !viewer.inHand,
       seats: this.seats.map((p, i) => p ? {
-        name: p.name, pid: p.human && p.pid ? p.pid : null, fav: !!(viewer && viewer.favs && p.sub && viewer.favs.has(p.sub)),
+        name: p.name, photo: p.photo || null, pid: p.human && p.pid ? p.pid : null, fav: !!(viewer && viewer.favs && p.sub && viewer.favs.has(p.sub)),
         chips: p.chips, bet: p.bet, last: p.last || '', inHand: !!p.inHand, folded: !p.inHand || !!p.folded,
         allin: !!p.allin, bot: !p.human, off: p.human && !p.connected, win: this.winners.has(i), hand: this.handInfo[i] || '',
         hole: p.inHand && p.hole.length ? (p === viewer || p.show ? p.hole : [-1, -1]) : []
@@ -365,9 +381,17 @@ class Room {
 
 // ---------- WebSocket ----------
 function attach(server, { getSub, pool, secret = 'troque-isto' } = {}) {
-  const wss = new WebSocketServer({ server, path: '/ws/poker', maxPayload: 4096 });
+  const wss = new WebSocketServer({ server, path: '/ws/poker', maxPayload: 96 * 1024 });
   const pidOf = sub => { const pid = crypto.createHmac('sha256', secret).update('pid:' + sub).digest('base64url').slice(0, 12); pidToSub.set(pid, sub); return pid; };
 
+  // a foto salva no banco ganha uma chave fixa enquanto não mudar
+  const subPhoto = new Map();
+  function photoKeyFor(sub, buf) {
+    const h = crypto.createHash('sha1').update(buf).digest('base64url').slice(0, 12);
+    const cur = subPhoto.get(sub);
+    if (cur && cur.h === h && photos.has(cur.key)) return cur.key;
+    const key = putPhoto(buf); subPhoto.set(sub, { h, key }); return key;
+  }
   // amigos (favoritos): só para quem entrou com o Google
   async function loadFavs(sub) {
     if (!pool || !sub) return new Set();
@@ -376,16 +400,16 @@ function attach(server, { getSub, pool, secret = 'troque-isto' } = {}) {
   }
   async function friendsList(sub) {
     if (!pool || !sub) return [];
-    const q = await pool.query('select a.amigo, u.nome from amigos a join usuarios u on u.google_sub=a.amigo where a.dono=$1 order by u.nome', [sub]);
+    const q = await pool.query('select a.amigo, u.nome, u.foto from amigos a join usuarios u on u.google_sub=a.amigo where a.dono=$1 order by u.nome', [sub]);
     return q.rows.map(r => {
       const code = subRoom.get(r.amigo), online = presence.has(r.amigo);
-      return { pid: pidOf(r.amigo), name: (r.nome || 'Amigo').split(' ').slice(0, 2).join(' '), online, room: online && code && rooms.has(code) ? code : null };
+      return { pid: pidOf(r.amigo), photo: r.foto ? photoKeyFor(r.amigo, r.foto) : null, name: (r.nome || 'Amigo').split(' ').slice(0, 2).join(' '), online, room: online && code && rooms.has(code) ? code : null };
     }).sort((a, b) => (b.online - a.online) || a.name.localeCompare(b.name));
   }
 
   wss.on('connection', async (ws, req) => {
     ws.alive = true; ws.on('pong', () => { ws.alive = true; });
-    let room = null, me = null, googleName = '', sub = null, pid = null, favs = new Set();
+    let room = null, me = null, googleName = '', sub = null, pid = null, favs = new Set(), myPhoto = null;
     const send = o => { try { if (ws.readyState === 1) ws.send(JSON.stringify(o)); } catch (e) {} };
     // registra as mensagens antes de qualquer espera, para não perder nada
     const queue = []; let ready = false;
@@ -393,8 +417,8 @@ function attach(server, { getSub, pool, secret = 'troque-isto' } = {}) {
     try {
       sub = getSub ? getSub(req) : null;
       if (sub && pool) {
-        const q = await pool.query('select nome from usuarios where google_sub=$1', [sub]);
-        if (q.rows[0]) googleName = (q.rows[0].nome || '').split(' ')[0];
+        const q = await pool.query('select nome, foto from usuarios where google_sub=$1', [sub]);
+        if (q.rows[0]) { googleName = (q.rows[0].nome || '').split(' ')[0]; if (q.rows[0].foto) myPhoto = photoKeyFor(sub, q.rows[0].foto); }
         else sub = null;
       } else sub = null;
       if (sub) {
@@ -403,8 +427,8 @@ function attach(server, { getSub, pool, secret = 'troque-isto' } = {}) {
         presence.get(sub).add(ws);
       }
     } catch (e) { console.error('poker auth', e.message); }
-    send({ t: 'hello', logged: !!sub, name: googleName, pid });
-    const who = () => sub ? { sub, pid, favs } : {};
+    send({ t: 'hello', logged: !!sub, name: googleName, pid, photo: myPhoto });
+    const who = () => Object.assign(sub ? { sub, pid, favs } : {}, { photo: myPhoto });
 
     let count = 0; const resetAt = setInterval(() => { count = 0; }, 5000);
     async function handle(raw) {
@@ -425,6 +449,15 @@ function attach(server, { getSub, pool, secret = 'troque-isto' } = {}) {
           room = r; me = p;
           send({ t: 'joined', code: room.code, token: me.token });
           room.broadcast(); room.run();
+        } else if (m.t === 'photo') {
+          // foto de perfil: aparece na mesa no lugar do boneco
+          if (m.data === null) myPhoto = null;
+          else { const buf = parsePhoto(m.data); if (!buf) return send({ t: 'error', msg: 'Não deu para usar essa foto. Tente outra.' }); myPhoto = sub ? photoKeyFor(sub, buf) : putPhoto(buf);
+            if (sub && pool) await pool.query('update usuarios set foto=$1 where google_sub=$2', [buf, sub]); }
+          if (m.data === null && sub && pool) { await pool.query('update usuarios set foto=null where google_sub=$1', [sub]); subPhoto.delete(sub); }
+          if (me) me.photo = myPhoto;
+          send({ t: 'photo', photo: myPhoto });
+          if (room) room.broadcast();
         } else if (m.t === 'friends') {
           if (!sub) return send({ t: 'friends', list: [], logged: false });
           send({ t: 'friends', list: await friendsList(sub), logged: true });
@@ -473,4 +506,4 @@ function attach(server, { getSub, pool, secret = 'troque-isto' } = {}) {
   return wss;
 }
 
-module.exports = { attach, _test: { Room, best, describe, eval5 } };
+module.exports = { attach, getPhoto: key => photos.get(String(key)), _test: { Room, best, describe, eval5 } };

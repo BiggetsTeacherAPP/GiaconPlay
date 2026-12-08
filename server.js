@@ -30,6 +30,12 @@ app.use(express.json());
 app.use(express.static('public'));
 // Three.js servido pelo próprio app (mesa 3D do poker), sem depender de CDN
 app.use('/vendor/three', express.static(require('path').join(__dirname, 'node_modules/three/build'), { maxAge: '30d' }));
+// fotos de perfil do poker online
+app.get('/api/foto/:key', (req, res) => {
+  const buf = require('./poker-online').getPhoto(req.params.key);
+  if (!buf) return res.status(404).end();
+  res.set({ 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=86400', 'X-Content-Type-Options': 'nosniff' }).send(buf);
+});
 app.get('/healthz', (req, res) => res.json({ ok: true }));
 
 // --- Conta G3: login com Google (mesma chave usada nos outros apps do grupo) ---
@@ -109,4 +115,5 @@ app.post('/api/wallet/credit', async (req, res) => {
 const server = app.listen(PORT, () => console.log('Giacon Play rodando na porta ' + PORT));
 
 // poker online: salas por código em tempo real (WebSocket em /ws/poker)
-require('./poker-online').attach(server, { getSub, pool, secret: SECRET });
+const pokerOnline = require('./poker-online');
+pokerOnline.attach(server, { getSub, pool, secret: SECRET });
