@@ -92,7 +92,7 @@ const SHIRTS = [0x2f6fd6, 0xd6492f, 0x8a3fd6, 0x2fa86b, 0xd69a2f, 0xd63f8a, 0x26
 function hashStr(t) { let h = 2166136261; for (const ch of String(t)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
 function lookFor(name) {
   const h = hashStr(name), pick = (arr, sh) => arr[(h >>> sh) % arr.length];
-  return { skin: pick(SKINS, 0), hair: pick(HAIRS, 3), shirt: pick(SHIRTS, 6), style: (h >>> 10) % 6, glasses: ((h >>> 14) % 4) === 0, beard: ((h >>> 17) % 4) === 0, jacket: ((h >>> 20) % 3) === 0 };
+  return { skin: pick(SKINS, 0), hair: pick(HAIRS, 3), shirt: pick(SHIRTS, 6), style: (h >>> 10) % 6, hat: (h >>> 24) % 7, glasses: ((h >>> 14) % 4) === 0, beard: ((h >>> 17) % 4) === 0, jacket: ((h >>> 20) % 3) === 0 };
 }
 function std(color, rough = 0.6, extra = {}) { return new THREE.MeshStandardMaterial({ color, roughness: rough, ...extra }); }
 function avatar(name) {
@@ -132,15 +132,30 @@ function avatar(name) {
     e.userData.pupil = pupil; eyes.push(e);
   }
   const mouth = add(new THREE.TorusGeometry(0.04, 0.009, 8, 20, Math.PI), lip, 0, -0.085, 0.172, head); mouth.rotation.z = Math.PI; mouth.rotation.x = -0.25;
-  // cabelo
-  const top = (cut = 2.3) => add(new THREE.SphereGeometry(0.2, 32, 16, 0, Math.PI * 2, 0, Math.PI / cut), hairM, 0, 0.02, -0.008, head);
-  switch (L.style) {
-    case 0: { const t = top(2.2); t.scale.set(1.04, 1.12, 1.04); break; }                                   // curto
-    case 1: { const t = top(1.9); t.scale.set(1.06, 1.12, 1.06); const back = add(new THREE.CapsuleGeometry(0.17, 0.22, 8, 16), hairM, 0, -0.14, -0.07, head); back.scale.set(1.15, 1, 0.7); break; } // comprido
-    case 2: { const t = top(2.1); t.scale.set(1.04, 1.1, 1.04); add(new THREE.SphereGeometry(0.085, 16, 12), hairM, 0, 0.18, -0.13, head); break; } // coque
-    case 3: { const cap = M(L.shirt, 0.6); const c = add(new THREE.SphereGeometry(0.205, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2.1), cap, 0, 0.03, 0, head); c.scale.set(1.04, 1.08, 1.04); const aba = add(new THREE.CylinderGeometry(0.15, 0.15, 0.02, 24, 1, false, -Math.PI / 2, Math.PI), cap, 0, 0.06, 0.14, head); aba.scale.z = 0.9; break; } // boné
-    case 4: { const t = top(3.2); t.scale.set(1.04, 1.06, 1.04); break; }                                   // baixinho
-    default: { for (let k = 0; k < 14; k++) { const a = k / 14 * Math.PI * 2; add(new THREE.SphereGeometry(0.085, 10, 8), hairM, Math.cos(a) * 0.15, 0.11 + (k % 2) * 0.04, Math.sin(a) * 0.13 - 0.03, head); } add(new THREE.SphereGeometry(0.12, 14, 10), hairM, 0, 0.17, -0.03, head); } // cacheado
+  // cabeça coberta: todo mundo de chapéu ou boné (só a nuca de cabelo aparece)
+  const nape = add(new THREE.SphereGeometry(0.195, 24, 12, 0, Math.PI * 2, Math.PI / 2.6, Math.PI / 3), hairM, 0, 0.02, -0.02, head); nape.scale.set(1.04, 1.1, 1.04);
+  const hatColors = [0x1b1b1b, 0x3a2a1a, 0x6b4a2a, 0xc9b38a, 0x26324a, 0x7a1d2a, 0xf2f2f2];
+  const hatM = M(hatColors[L.hat % hatColors.length], 0.7), bandM = M(L.style % 2 ? 0xd9a93a : 0x111111, 0.5);
+  switch (L.style % 3) {
+    case 0: { // chapéu de aba (fedora)
+      const brim = add(new THREE.CylinderGeometry(0.31, 0.31, 0.018, 40), hatM, 0, 0.1, 0, head); brim.rotation.x = -0.06;
+      const crown = add(new THREE.CylinderGeometry(0.17, 0.2, 0.18, 32), hatM, 0, 0.2, -0.005, head);
+      add(new THREE.CylinderGeometry(0.201, 0.201, 0.04, 32), bandM, 0, 0.135, -0.005, head);
+      const dent = add(new THREE.SphereGeometry(0.17, 24, 8, 0, Math.PI * 2, 0, Math.PI / 4), hatM, 0, 0.23, -0.005, head); dent.scale.y = 0.35;
+      crown.castShadow = true; break;
+    }
+    case 1: { // chapéu de cowboy
+      const brim = add(new THREE.TorusGeometry(0.25, 0.06, 10, 40), hatM, 0, 0.11, 0, head); brim.rotation.x = Math.PI / 2; brim.scale.set(1.15, 0.95, 0.35);
+      add(new THREE.CircleGeometry(0.25, 32), hatM, 0, 0.105, 0, head).rotation.x = -Math.PI / 2;
+      const crown = add(new THREE.SphereGeometry(0.19, 28, 16, 0, Math.PI * 2, 0, Math.PI / 2), hatM, 0, 0.12, 0, head); crown.scale.set(1, 0.95, 1.12);
+      add(new THREE.CylinderGeometry(0.192, 0.192, 0.03, 32), bandM, 0, 0.14, 0, head); break;
+    }
+    default: { // boné
+      const cap = M(L.shirt, 0.6);
+      const c = add(new THREE.SphereGeometry(0.205, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2.05), cap, 0, 0.03, 0, head); c.scale.set(1.04, 1.08, 1.04);
+      const aba = add(new THREE.CylinderGeometry(0.15, 0.15, 0.018, 24, 1, false, -Math.PI / 2, Math.PI), cap, 0, 0.07, 0.15, head); aba.scale.z = 1.1; aba.rotation.x = 0.12;
+      add(new THREE.SphereGeometry(0.02, 8, 8), cap, 0, 0.245, 0, head);
+    }
   }
   if (L.beard) { const b = add(new THREE.SphereGeometry(0.17, 24, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2.4), hairM, 0, -0.03, 0.03, head); b.scale.set(1.02, 0.85, 1); }
   if (L.glasses) {
