@@ -84,17 +84,93 @@ function setStack(g, amount) {
 }
 function seatPos(k, r) { const a = ANG[k] * Math.PI / 180; return new THREE.Vector3(Math.cos(a) * A * r, 0, Math.sin(a) * B * r); }
 
-function avatar(color) {
-  const g = new THREE.Group();
-  const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.6 });
-  const skin = new THREE.MeshStandardMaterial({ color: 0xe7b98f, roughness: 0.7 });
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 0.45, 6, 16), mat); body.position.y = 0.2; body.castShadow = true;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 24, 16), skin); head.position.y = 0.82; head.castShadow = true;
-  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.21, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2.2), new THREE.MeshStandardMaterial({ color: 0x2b1d14, roughness: 0.8 }));
-  hair.position.y = 0.86;
-  const chair = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.9, 0.12), new THREE.MeshStandardMaterial({ color: 0x3a1410, roughness: 0.8 }));
-  chair.position.set(0, 0.15, 0.32);
-  g.add(chair, body, head, hair); g.userData.mats = [mat, skin]; return g;
+// ---------- bonecos ----------
+// Cada nome gera sempre o mesmo visual: tom de pele, cabelo, roupa e acessórios.
+const SKINS = [0xf1c9a5, 0xe0ac84, 0xc68a5c, 0xa0683f, 0x7a4b2a, 0x5a3520];
+const HAIRS = [0x1d140e, 0x3b2414, 0x6b4223, 0xa8743a, 0xd8b36a, 0x8c8c8c, 0xb2452c];
+const SHIRTS = [0x2f6fd6, 0xd6492f, 0x8a3fd6, 0x2fa86b, 0xd69a2f, 0xd63f8a, 0x263248, 0xf2f2f2, 0x146b6b];
+function hashStr(t) { let h = 2166136261; for (const ch of String(t)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+function lookFor(name) {
+  const h = hashStr(name), pick = (arr, sh) => arr[(h >>> sh) % arr.length];
+  return { skin: pick(SKINS, 0), hair: pick(HAIRS, 3), shirt: pick(SHIRTS, 6), style: (h >>> 10) % 6, glasses: ((h >>> 14) % 4) === 0, beard: ((h >>> 17) % 4) === 0, jacket: ((h >>> 20) % 3) === 0 };
+}
+function std(color, rough = 0.6, extra = {}) { return new THREE.MeshStandardMaterial({ color, roughness: rough, ...extra }); }
+function avatar(name) {
+  const L = lookFor(name), g = new THREE.Group(), mats = [];
+  const M = (c, r, e) => { const m = std(c, r, e); mats.push(m); return m; };
+  const skin = M(L.skin, 0.65), hairM = M(L.hair, 0.85), shirt = M(L.shirt, 0.7), dark = M(0x1a1a1a, 0.4), white = M(0xffffff, 0.3), lip = M(0x8a3a3a, 0.5);
+  const add = (geo, mat, x, y, z, parent = g) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m; };
+  // cadeira atrás
+  const chairM = M(0x3a1410, 0.7);
+  add(new THREE.BoxGeometry(0.72, 0.95, 0.1), chairM, 0, 0.2, -0.34);
+  // tronco (respira) e ombros
+  const torso = new THREE.Group(); torso.position.y = 0.05; g.add(torso);
+  const body = add(new THREE.CapsuleGeometry(0.25, 0.36, 8, 20), shirt, 0, 0.2, 0, torso); body.scale.set(1.08, 1, 0.78);
+  if (L.jacket) { const jk = add(new THREE.CapsuleGeometry(0.262, 0.34, 8, 20, ), M(0x1c2230, 0.75), 0, 0.2, -0.01, torso); jk.scale.set(1.1, 1, 0.8); const shirtFront = add(new THREE.BoxGeometry(0.14, 0.34, 0.02), shirt, 0, 0.3, 0.205, torso); shirtFront.rotation.x = -0.12; }
+  add(new THREE.CylinderGeometry(0.075, 0.085, 0.12, 16), skin, 0, 0.55, 0, torso);
+  // braços apoiados na mesa (levantam quando ganha)
+  const arms = [];
+  for (const sd of [-1, 1]) {
+    const sh = new THREE.Group(); sh.position.set(0.27 * sd, 0.43, 0); torso.add(sh);
+    const upper = add(new THREE.CapsuleGeometry(0.075, 0.24, 6, 12), shirt, 0, -0.13, 0.08, sh); upper.rotation.x = -0.5;
+    const fore = add(new THREE.CapsuleGeometry(0.065, 0.24, 6, 12), shirt, -0.05 * sd, -0.26, 0.27, sh); fore.rotation.set(1.45, 0, 0.35 * sd);
+    add(new THREE.SphereGeometry(0.07, 14, 10), skin, -0.12 * sd, -0.27, 0.44, sh);
+    sh.userData.base = 0; arms.push(sh);
+  }
+  // cabeça
+  const head = new THREE.Group(); head.position.y = 0.8; g.add(head);
+  const skull = add(new THREE.SphereGeometry(0.19, 32, 24), skin, 0, 0, 0, head); skull.scale.set(1, 1.1, 0.98);
+  add(new THREE.SphereGeometry(0.045, 12, 10), skin, -0.185, -0.01, 0, head); add(new THREE.SphereGeometry(0.045, 12, 10), skin, 0.185, -0.01, 0, head);
+  const nose = add(new THREE.SphereGeometry(0.03, 12, 10), M(L.skin, 0.6, { color: new THREE.Color(L.skin).multiplyScalar(0.9) }), 0, -0.02, 0.185, head); nose.scale.set(0.9, 1.1, 1.2);
+  const eyes = [];
+  for (const sd of [-1, 1]) {
+    const e = new THREE.Group(); e.position.set(0.068 * sd, 0.03, 0.158); head.add(e);
+    const w = add(new THREE.SphereGeometry(0.038, 16, 12), white, 0, 0, 0, e); w.scale.z = 0.6;
+    const pupil = add(new THREE.SphereGeometry(0.02, 12, 10), dark, 0, 0, 0.02, e);
+    add(new THREE.SphereGeometry(0.007, 6, 6), white, 0.007, 0.008, 0.038, e);
+    const brow = add(new THREE.BoxGeometry(0.07, 0.014, 0.02), hairM, 0, 0.055, 0.01, e); brow.rotation.z = -0.12 * sd;
+    e.userData.pupil = pupil; eyes.push(e);
+  }
+  const mouth = add(new THREE.TorusGeometry(0.04, 0.009, 8, 20, Math.PI), lip, 0, -0.085, 0.172, head); mouth.rotation.z = Math.PI; mouth.rotation.x = -0.25;
+  // cabelo
+  const top = (cut = 2.3) => add(new THREE.SphereGeometry(0.2, 32, 16, 0, Math.PI * 2, 0, Math.PI / cut), hairM, 0, 0.02, -0.008, head);
+  switch (L.style) {
+    case 0: { const t = top(2.2); t.scale.set(1.04, 1.12, 1.04); break; }                                   // curto
+    case 1: { const t = top(1.9); t.scale.set(1.06, 1.12, 1.06); const back = add(new THREE.CapsuleGeometry(0.17, 0.22, 8, 16), hairM, 0, -0.14, -0.07, head); back.scale.set(1.15, 1, 0.7); break; } // comprido
+    case 2: { const t = top(2.1); t.scale.set(1.04, 1.1, 1.04); add(new THREE.SphereGeometry(0.085, 16, 12), hairM, 0, 0.18, -0.13, head); break; } // coque
+    case 3: { const cap = M(L.shirt, 0.6); const c = add(new THREE.SphereGeometry(0.205, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2.1), cap, 0, 0.03, 0, head); c.scale.set(1.04, 1.08, 1.04); const aba = add(new THREE.CylinderGeometry(0.15, 0.15, 0.02, 24, 1, false, -Math.PI / 2, Math.PI), cap, 0, 0.06, 0.14, head); aba.scale.z = 0.9; break; } // boné
+    case 4: { const t = top(3.2); t.scale.set(1.04, 1.06, 1.04); break; }                                   // baixinho
+    default: { for (let k = 0; k < 14; k++) { const a = k / 14 * Math.PI * 2; add(new THREE.SphereGeometry(0.085, 10, 8), hairM, Math.cos(a) * 0.15, 0.11 + (k % 2) * 0.04, Math.sin(a) * 0.13 - 0.03, head); } add(new THREE.SphereGeometry(0.12, 14, 10), hairM, 0, 0.17, -0.03, head); } // cacheado
+  }
+  if (L.beard) { const b = add(new THREE.SphereGeometry(0.17, 24, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2.4), hairM, 0, -0.03, 0.03, head); b.scale.set(1.02, 0.85, 1); }
+  if (L.glasses) {
+    const fr = M(0x111111, 0.3, { metalness: 0.4 });
+    for (const sd of [-1, 1]) add(new THREE.TorusGeometry(0.045, 0.007, 8, 24), fr, 0.068 * sd, 0.03, 0.2, head);
+    add(new THREE.BoxGeometry(0.04, 0.008, 0.008), fr, 0, 0.035, 0.205, head);
+  }
+  g.userData = { mats, head, torso, arms, eyes, mouth, blinkAt: 1000 + Math.random() * 3000, seed: Math.random() * 10 };
+  return g;
+}
+// anima respiração, piscar, olhar e reações
+function animateAvatar(av, t, mood, lookAt) {
+  const u = av.userData, ph = u.seed;
+  u.torso.scale.y = 1 + Math.sin(t * 0.002 + ph) * 0.012;
+  // piscar
+  const blink = (t % 4200 + ph * 400) % 4200 < 120;
+  u.eyes.forEach(e => { e.scale.y = blink ? 0.12 : 1; });
+  // olhar para quem está jogando (ou para o centro)
+  const local = av.worldToLocal(lookAt.clone()); const yawT = Math.atan2(local.x, local.z), dist = Math.hypot(local.x, local.z);
+  const pitchT = Math.atan2(local.y - 0.55, dist);
+  const hy = Math.max(-0.9, Math.min(0.9, yawT)), hp = Math.max(-0.5, Math.min(0.3, -pitchT));
+  u.head.rotation.y += (hy - u.head.rotation.y) * 0.06;
+  u.head.rotation.x += ((mood === 'fold' ? 0.35 : hp * 0.6) - u.head.rotation.x) * 0.06;
+  u.eyes.forEach(e => { e.userData.pupil.position.x = Math.max(-0.012, Math.min(0.012, (yawT - u.head.rotation.y) * 0.03)); });
+  // reações
+  const win = mood === 'win';
+  u.arms.forEach((a, i) => { const target = win ? -2.3 + Math.sin(t * 0.01 + i) * 0.25 : (mood === 'turn' && i === 1 ? -0.15 + Math.sin(t * 0.006) * 0.08 : 0); a.rotation.x += (target - a.rotation.x) * 0.1; });
+  u.torso.rotation.x += ((mood === 'fold' ? -0.18 : win ? 0.05 : 0) - u.torso.rotation.x) * 0.08;
+  u.mouth.scale.set(win ? 1.4 : 1, win ? 1.6 : mood === 'fold' ? -0.6 : 1, 1);
+  av.position.y = av.userData.baseY + (win ? Math.abs(Math.sin(t * 0.012)) * 0.06 : 0);
 }
 
 // ---------- cena ----------
@@ -113,6 +189,8 @@ function build(el) {
   const lamp = new THREE.SpotLight(0xfff1d6, 60, 14, 0.75, 0.45, 1.6);
   lamp.position.set(0, 5.2, 0); lamp.castShadow = true; lamp.shadow.mapSize.set(1024, 1024); lamp.shadow.bias = -0.0005;
   scene.add(lamp, lamp.target);
+  // luz suave vinda do seu lugar, para iluminar o rosto dos outros jogadores
+  const fill = new THREE.DirectionalLight(0xfff0e0, 1.1); fill.position.set(0, 2.2, B + 3); fill.target.position.set(0, 0.5, -1); scene.add(fill, fill.target);
   [[0xff2fa0, -6, 2.5, -5], [0x38c6ff, 6, 2.5, -5], [0xffd54a, 0, 3, -7]].forEach(([c, x, y, z]) => { const p = new THREE.PointLight(c, 8, 12); p.position.set(x, y, z); scene.add(p); });
 
   root = new THREE.Group(); scene.add(root);
@@ -149,8 +227,7 @@ function build(el) {
   // lugares
   for (let k = 0; k < 6; k++) {
     const s = { k };
-    s.avatar = k === 0 ? null : avatar(COLORS[k]);
-    if (s.avatar) { const p = seatPos(k, 1.3); s.avatar.position.set(p.x, -0.25, p.z); s.avatar.lookAt(0, -0.25, 0); root.add(s.avatar); }
+    s.avatar = null; s.avatarName = null; s.mood = '';
     s.label = textSprite(0.5); const lp = seatPos(k, k === 0 ? 0.9 : 1.32); s.label.position.set(lp.x, k === 0 ? 0.08 : 1.35, lp.z);
     if (k === 0) { s.label.scale.set(0.9, 0.35, 1); s.label.position.y = 0.32; }
     root.add(s.label);
@@ -208,6 +285,10 @@ function frame(t) {
   const bulbs = root.userData.bulbs.children;
   for (const b of bulbs) b.material.color.setHSL(((b.userData.ph * 0.13) + t * 0.00005) % 1, 0.9, 0.45 + 0.25 * Math.sin(t * 0.003 + b.userData.ph));
   seats.forEach(s => { if (s.ring.visible) s.ring.material.opacity = 0.55 + 0.4 * Math.sin(t * 0.008); });
+  // bonecos olham para quem está jogando; na sua vez, olham para você
+  let focus = new THREE.Vector3(0, 0.3, 0);
+  if (lastS && lastS.turn >= 0) { const tk = (lastS.turn - Math.max(0, lastS.you) + 6) % 6; focus = tk === 0 ? camera.position.clone() : seatPos(tk, 1.3).setY(0.6); }
+  seats.forEach(s => { if (s.avatar && s.avatar.visible) animateAvatar(s.avatar, t, s.mood, s.mood === 'turn' ? new THREE.Vector3(0, 0.1, 0) : focus); });
   renderer.render(scene, camera);
 }
 
@@ -223,9 +304,18 @@ function update(S) {
       s.labelKey = key;
       setSprite(s.label, labelTex(p ? [(p.fav ? '★ ' : '') + (i === S.you ? 'Você' : p.name) + (p.off ? ' (saiu)' : ''), fmt(p.chips), p.hand || p.last] : ['Lugar livre', '', ''], mode));
     }
-    if (s.avatar) {
-      s.avatar.visible = !!p;
-      s.avatar.userData.mats.forEach(m => { m.transparent = true; m.opacity = p && p.folded ? 0.35 : 1; });
+    if (k !== 0) {
+      if (p && s.avatarName !== p.name) {
+        if (s.avatar) { root.remove(s.avatar); s.avatar.traverse(o => { if (o.geometry) o.geometry.dispose(); }); s.avatar.userData.mats.forEach(m => m.dispose()); }
+        s.avatar = avatar(p.name); s.avatarName = p.name;
+        const sp = seatPos(k, 1.3); s.avatar.position.set(sp.x, -0.18, sp.z); s.avatar.userData.baseY = -0.18; s.avatar.lookAt(0, -0.18, 0); root.add(s.avatar);
+      }
+      if (s.avatar) {
+        s.avatar.visible = !!p;
+        const ghost = p && p.folded && !p.win;
+        s.avatar.userData.mats.forEach(m => { m.transparent = ghost; m.opacity = ghost ? 0.45 : 1; });
+      }
+      s.mood = !p ? '' : p.win ? 'win' : p.folded ? 'fold' : S.turn === i ? 'turn' : '';
     }
     s.ring.visible = S.turn === i && k !== 0;
     if (k === 0) s.label.visible = false;
