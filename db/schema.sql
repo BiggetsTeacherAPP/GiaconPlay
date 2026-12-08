@@ -18,3 +18,11 @@ create table if not exists movimentos (
   app           text,                   -- de qual jogo/app veio
   criado_em     timestamptz not null default now()
 );
+
+-- amigos / favoritos do poker online (um marca o outro; mostra quem está online)
+create table if not exists amigos (
+  dono       text not null references usuarios(google_sub),
+  amigo      text not null references usuarios(google_sub),
+  criado_em  timestamptz not null default now(),
+  primary key (dono, amigo)
+);

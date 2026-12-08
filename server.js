@@ -79,12 +79,12 @@ app.post('/logout', (req, res) => { res.setHeader('Set-Cookie', 'g3=; Path=/; Ma
 app.get('/api/me', async (req, res) => {
   const sub = getSub(req);
   if (!sub) return res.json({ loggedIn: false });
-  let email = null, saldoMil = 0;
+  let email = null, nome = '', saldoMil = 0;
   if (pool) {
-    const q = await pool.query('select email, saldo_milesimos from usuarios where google_sub=$1', [sub]);
-    if (q.rows[0]) { email = q.rows[0].email; saldoMil = Number(q.rows[0].saldo_milesimos) || 0; }
+    const q = await pool.query('select email, nome, saldo_milesimos from usuarios where google_sub=$1', [sub]);
+    if (q.rows[0]) { email = q.rows[0].email; nome = q.rows[0].nome || ''; saldoMil = Number(q.rows[0].saldo_milesimos) || 0; }
   }
-  res.json({ loggedIn: true, email, saldoG3C: saldoMil / 1000, saldoMilesimos: saldoMil });
+  res.json({ loggedIn: true, email, nome, saldoG3C: saldoMil / 1000, saldoMilesimos: saldoMil });
 });
 
 // credita a carteira (valores em MILESIMOS de G3C) — usado pelos jogos
@@ -104,4 +104,7 @@ app.post('/api/wallet/credit', async (req, res) => {
   } catch (e) { console.error(e); res.status(500).json({ error: 'falha' }); }
 });
 
-app.listen(PORT, () => console.log('Giacon Play rodando na porta ' + PORT));
+const server = app.listen(PORT, () => console.log('Giacon Play rodando na porta ' + PORT));
+
+// poker online: salas por código em tempo real (WebSocket em /ws/poker)
+require('./poker-online').attach(server, { getSub, pool, secret: SECRET });
