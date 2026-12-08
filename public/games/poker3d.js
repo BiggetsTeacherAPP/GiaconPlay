@@ -364,21 +364,41 @@ const _v = new THREE.Vector3(), _c = new THREE.Vector3();
 // etiquetas nos cantos (como você marcou): os de trás em cima, os da frente embaixo; o do meio fica sobre o boneco
 const CORNER = { 2: 'tl', 4: 'tr', 1: 'bl', 5: 'br' };
 function placeTags() {
-  const w = holder.clientWidth, h = holder.clientHeight, m = 8;
+  const w = holder.clientWidth, h = holder.clientHeight, m = 8, list = [];
   seats.forEach(s => {
     if (!s.tag) return;
     const tw = s.tag.offsetWidth || 90, th = s.tag.offsetHeight || 50, c = CORNER[s.k];
-    let x, y;
-    if (c) {
-      x = c[1] === 'l' ? m : w - tw - m;
-      y = c[0] === 't' ? m : h - th - m;
+    // ponto logo acima da cabeça do jogador
+    const sp = seatPos(s.k, 1.3); _v.set(sp.x, 1.3, sp.z);
+    _c.copy(_v).applyMatrix4(camera.matrixWorldInverse);
+    _v.project(camera);
+    const hx = (_v.x + 1) / 2 * w, hy = (1 - _v.y) / 2 * h;
+    const onScreen = _c.z < -0.1 && hx > tw * 0.35 && hx < w - tw * 0.35 && hy > -th && hy < h * 0.75;
+    let x, y, edge = '';
+    if (!onScreen && !c) {
+      // jogador do meio fora da tela: na lateral, logo abaixo da etiqueta do canto
+      const left = _c.z > -0.1 ? _c.x < 0 : hx < w / 2;
+      x = left ? m : w - tw - m; y = m + th + 6; edge = left ? 'l' : 'r';
+    } else if (onScreen) {
+      // jogador visível: nome em cima da cabeça
+      x = Math.max(m, Math.min(w - tw - m, hx - tw / 2));
+      y = Math.max(44, Math.min(h * 0.6, hy - th));
     } else {
-      const sp = seatPos(s.k, 1.3); _v.set(sp.x, 1.35, sp.z).project(camera);
-      x = Math.max(m, Math.min(w - tw - m, (_v.x + 1) / 2 * w - tw / 2));
-      y = Math.max(44, Math.min(h * 0.5, (1 - _v.y) / 2 * h - th / 2)); // abaixo do aviso de vez
+      // fora da tela: fica no canto dele, com seta
+      x = c[1] === 'l' ? m : w - tw - m; y = c[0] === 't' ? m : h - th - m; edge = c[1];
     }
+    list.push({ s, x, y, tw, th, edge, bottom: !!(c && !onScreen && c[0] === 'b') });
+  });
+  // etiquetas sobre a cabeça não ficam uma em cima da outra
+  list.sort((a, b) => a.y - b.y);
+  for (let i = 0; i < list.length; i++) for (let j = 0; j < i; j++) {
+    const a = list[j], b = list[i];
+    if (b.bottom || a.bottom) continue;
+    if (Math.abs(a.x - b.x) < (a.tw + b.tw) / 2 && b.y - a.y < a.th + 4) b.y = a.y + a.th + 4;
+  }
+  list.forEach(({ s, x, y, edge }) => {
     s.tag.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px)';
-    s.tag.dataset.edge = c ? c[1] : '';
+    s.tag.dataset.edge = edge;
   });
 }
 
