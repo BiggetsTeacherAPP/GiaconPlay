@@ -166,8 +166,8 @@ function build(el) {
   // suas cartas: levantadas na sua frente, viradas para você
   myCards = [cardMesh(), cardMesh()];
   myCards.forEach(c => { c.scale.setScalar(0.78); c.renderOrder = 10; c.material.depthTest = false; root.add(c); });
-  // cartas da mesa
-  for (let i = 0; i < 5; i++) { const c = cardMesh(); c.scale.setScalar(1.45); c.position.set((i - 2) * (CW * 1.45 + 0.07), 0.06, -0.2); c.rotation.x = -Math.PI / 2 + 0.42; c.visible = false; root.add(c); board.push(c); }
+  // cartas da mesa um pouco acima do feltro, para a carta inclinada não entrar nele
+  for (let i = 0; i < 5; i++) { const c = cardMesh(); c.scale.setScalar(1.45); c.position.set((i - 2) * (CW * 1.45 + 0.07), 0.17, -0.2); c.rotation.x = -Math.PI / 2 + 0.42; c.visible = false; root.add(c); board.push(c); }
   potStack = chipStack(); potStack.position.set(0, 0, 0.62); root.add(potStack);
   potLabel = textSprite(0.28); potLabel.position.set(0, 0.62, -0.75); root.add(potLabel);
   dealerBtn = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.03, 28), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 }));
