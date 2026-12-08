@@ -197,8 +197,11 @@ function frame(t) {
   const fwd = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3();
   camera.getWorldDirection(fwd); right.crossVectors(fwd, camera.up).normalize(); up.crossVectors(right, fwd).normalize();
   myCards.forEach((c, i) => {
+    // encaixa as cartas na parte de baixo da tela, inteiras, em qualquer formato de tela
     const d = portrait ? 1.25 : 1.45;
-    c.position.copy(eye).addScaledVector(fwd, d).addScaledVector(up, portrait ? -0.78 : -0.62).addScaledVector(right, (i - 0.5) * 0.26 + (portrait ? 0 : 0.0));
+    const halfH = d * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    const cardHalf = CH * c.scale.y * 0.5;
+    c.position.copy(eye).addScaledVector(fwd, d).addScaledVector(up, -(halfH - cardHalf - halfH * 0.06)).addScaledVector(right, (i - 0.5) * 0.26 + (portrait ? 0 : 0.0));
     c.quaternion.copy(camera.quaternion);
     c.rotateX(-0.55); c.rotateZ((i - 0.5) * -0.2);
   });
