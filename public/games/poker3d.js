@@ -82,6 +82,26 @@ function setStack(g, amount) {
     c.castShadow = true; g.add(c);
   }
 }
+// fichas disponíveis: torres por valor (1.000 preta, 500 roxa, 100 azul, 10 vermelha); cada torre mostra até 15 fichas
+const DENOMS = [[1000, 0x1d1d1d], [500, 0x7b3fd6], [100, 0x2f6fd6], [10, 0xe0464e]];
+const towerMats = DENOMS.map(([, c]) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.35, metalness: 0.15 }));
+const edgeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 });
+const towerChip = new THREE.CylinderGeometry(0.06, 0.06, 0.02, 24), towerEdge = new THREE.CylinderGeometry(0.061, 0.061, 0.006, 24);
+function setTowers(g, amount) {
+  const key = Math.round(amount / 10); if (g.userData.key === key) return; g.userData.key = key;
+  while (g.children.length) g.remove(g.children[0]);
+  let left = amount, x = 0;
+  DENOMS.forEach(([v], d) => {
+    let n = Math.floor(left / v); left -= n * v; n = Math.min(n, 15);
+    if (!n) return;
+    for (let i = 0; i < n; i++) {
+      const c = new THREE.Mesh(towerChip, towerMats[d]); c.position.set(x, 0.01 + i * 0.021, 0); c.castShadow = true; g.add(c);
+      if (i % 2 === 0) { const e = new THREE.Mesh(towerEdge, edgeMat); e.position.set(x, 0.01 + i * 0.021, 0); g.add(e); }
+    }
+    x += 0.135;
+  });
+  g.children.forEach(c => { c.position.x -= (x - 0.135) / 2; });
+}
 function seatPos(k, r) { const a = ANG[k] * Math.PI / 180; return new THREE.Vector3(Math.cos(a) * A * r, 0, Math.sin(a) * B * r); }
 
 // ---------- bonecos ----------
@@ -250,6 +270,10 @@ function build(el) {
     s.cards.forEach((c, i) => {
       if (k === 0) return; const p = seatPos(k, 0.8); c.position.set(p.x + (i - 0.5) * 0.2, 0.004 + i * 0.002, p.z); c.rotation.z = -(ANG[k] - 90) * Math.PI / 180 + (i - 0.5) * 0.15; c.scale.setScalar(0.85); root.add(c);
     });
+    s.towers = new THREE.Group(); s.towers.userData.key = -1;
+    { const tp = seatPos(k, k === 0 ? 0.84 : 0.88), side = seatPos((k + 1) % 6, 0.9).sub(tp).setY(0).normalize().multiplyScalar(k === 0 ? 0.75 : 0.6);
+      s.towers.position.set(tp.x + side.x, 0, tp.z + side.z); s.towers.lookAt(0, 0, 0); }
+    root.add(s.towers);
     s.bet = chipStack(); const bp = seatPos(k, 0.58); s.bet.position.set(bp.x, 0, bp.z); root.add(s.bet);
     s.ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.5, 40), new THREE.MeshBasicMaterial({ color: 0xf5c518, transparent: true, opacity: 0.9, side: THREE.DoubleSide }));
     s.ring.rotation.x = -Math.PI / 2; const rp = seatPos(k, 1.3); s.ring.position.set(rp.x, -0.93, rp.z); s.ring.visible = false; root.add(s.ring);
@@ -347,6 +371,7 @@ function update(S) {
       });
     }
     setStack(s.bet, p ? p.bet : 0);
+    s.towers.visible = !!p; if (p) setTowers(s.towers, p.chips);
   }
   board.forEach((c, j) => { const v = S.board[j]; c.visible = v !== undefined; if (c.visible) setCard(c, v, hi.has(v)); });
   const betSum = S.seats.reduce((a, p) => a + (p ? p.bet : 0), 0);
