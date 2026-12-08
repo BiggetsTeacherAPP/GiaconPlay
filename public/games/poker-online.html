@@ -137,7 +137,7 @@
   .ph img{width:100%;height:100%;object-fit:cover;display:none;} .ph.has img{display:block;} .ph.has span{display:none;}
   .ph span{font-size:30px;color:var(--gold);font-weight:800;}
   .phbt{display:flex;flex-direction:column;gap:6px;}
-  .av{width:30px;height:30px;border-radius:50%;object-fit:cover;border:2px solid var(--gold);display:block;margin:-18px auto 2px;background:#0b1222;}
+  .av{width:40px;height:40px;border-radius:50%;object-fit:cover;border:2px solid var(--gold);display:none;margin:-24px auto 3px;background:#0b1222;box-shadow:0 2px 8px rgba(0,0,0,.6);position:relative;z-index:1;}
   .fr .fav{width:30px;height:30px;border-radius:50%;object-fit:cover;border:2px solid var(--gold2);flex:none;}
   .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(40px);background:#141d33;border:1px solid var(--gold2);color:var(--txt);padding:10px 16px;border-radius:14px;font-size:13px;opacity:0;pointer-events:none;transition:.25s;z-index:20;display:flex;gap:10px;align-items:center;max-width:92vw;}
   .toast.show{opacity:1;transform:translateX(-50%);pointer-events:auto;}
@@ -348,7 +348,7 @@
   for(let i=0;i<6;i++){
     const s=document.createElement('div'); s.className='seat';
     s.style.left=POS[i][0]+'%'; s.style.top=POS[i][1]+'%';
-    s.innerHTML=(i===0?'':'<div class="hole"></div>')+'<div class="plate"><div class="dealer">D</div><div class="nm"></div><div class="stk"></div><div class="act"></div><div class="tm"><i></i></div></div>'+(i===0?'<div class="hole"></div>':'')+'<div class="hand"></div>';
+    s.innerHTML=(i===0?'':'<div class="hole"></div>')+'<div class="plate"><div class="dealer">D</div><img class="av" alt=""><div class="nm"></div><div class="stk"></div><div class="act"></div><div class="tm"><i></i></div></div>'+(i===0?'<div class="hole"></div>':'')+'<div class="hand"></div>';
     s.querySelector('.plate').onclick=()=>{ if(S) openMenu(S.seats[(i+Math.max(0,S.you))%6]); };
     tbl.appendChild(s); seatEls.push(s);
     const b=document.createElement('div'); b.className='bet';
@@ -369,9 +369,10 @@
     $('hostbar').style.display=S.host?'flex':'none'; $('c_bots2').checked=S.bots;
     for(let k=0;k<6;k++){
       const i=(k+off)%6, p=S.seats[i], el=seatEls[k], b=betEls[k];
-      if(!p){ el.className='seat empty'; el.querySelector('.nm').textContent='Lugar livre'; el.querySelector('.stk').textContent=''; el.querySelector('.act').textContent=''; el.querySelector('.hole').innerHTML=''; el.querySelector('.hand').textContent=''; b.style.display='none'; continue; }
+      if(!p){ el.querySelector('.av').style.display='none'; el.className='seat empty'; el.querySelector('.nm').textContent='Lugar livre'; el.querySelector('.stk').textContent=''; el.querySelector('.act').textContent=''; el.querySelector('.hole').innerHTML=''; el.querySelector('.hand').textContent=''; b.style.display='none'; continue; }
       el.className='seat'+(p.folded?' folded':'')+(S.turn===i?' turn':'')+(S.dealer===i?' btn':'')+(p.win?' win':'')+(p.bot?' bot':'')+(p.off?' off':'')+(p.pid&&i!==S.you?' tap':'');
-      el.querySelector('.nm').innerHTML=(p.photo?'<img class="av" src="/api/foto/'+encodeURIComponent(p.photo)+'" alt="">':'')+(p.fav?'<span class="star">★</span>':'')+esc(i===S.you?'Você':p.name)+(p.off?' <small>(saiu)</small>':'');
+      const av=el.querySelector('.av'); if(p.photo){ const src='/api/foto/'+encodeURIComponent(p.photo); if(av.getAttribute('src')!==src) av.src=src; av.style.display='block'; } else av.style.display='none';
+      el.querySelector('.nm').innerHTML=(p.fav?'<span class="star">★</span>':'')+esc(i===S.you?'Você':p.name)+(p.off?' <small>(saiu)</small>':'');
       el.querySelector('.stk').textContent=fmt(p.chips);
       el.querySelector('.act').textContent=p.last;
       el.querySelector('.hole').innerHTML=p.hole.map(c=>cardHTML(c,k===0)).join('');
