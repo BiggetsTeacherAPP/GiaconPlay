@@ -141,6 +141,11 @@
   .fr .fav{width:30px;height:30px;border-radius:50%;object-fit:cover;border:2px solid var(--gold2);flex:none;}
   .myhand{width:100%;max-width:460px;margin:8px 12px 0;display:flex;justify-content:space-between;align-items:center;gap:8px;background:#0e1424;border:1px solid var(--line);border-radius:12px;color:var(--txt);font:inherit;font-size:13px;font-weight:700;padding:8px 12px;cursor:pointer;}
   .myhand b{color:var(--gold);font-size:12px;font-weight:700;white-space:nowrap;}
+  .myhand > span:first-child{flex:1;text-align:left;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .eqw{display:none;align-items:center;gap:6px;flex:none;} .myhand.has .eqw{display:flex;}
+  .eq{width:64px;height:8px;border-radius:4px;background:#26304a;overflow:hidden;}
+  .eq i{display:block;height:100%;width:0;border-radius:4px;transition:width .4s,background .4s;}
+  .eqw em{font-style:normal;font-weight:800;font-size:13px;min-width:38px;text-align:right;}
   .myhand.has{border-color:var(--gold2);} .myhand.has span{color:var(--gold);}
   .lad{max-width:420px;max-height:88vh;overflow:auto;}
   .rk{display:flex;align-items:center;gap:10px;padding:7px 8px;border-radius:12px;border:1px solid transparent;text-align:left;}
@@ -200,7 +205,7 @@
   <div class="center"><div class="board" id="board"></div><div class="pot" id="pot">Pote 0</div><div class="msg" id="msg"></div></div>
 </div>
 <div class="table3d" id="table3d"><div class="msg3d" id="msg3d"></div><div class="hint3d" id="hint3d">Arraste para olhar em volta · toque duplo centraliza</div></div>
-<button class="myhand" id="myhand"><span id="myhand_t">Escada das mãos</span><b>ver escada ▸</b></button>
+<button class="myhand" id="myhand"><span id="myhand_t">Escada das mãos</span><span class="eqw" id="eqw"><span class="eq"><i id="eq_bar"></i></span><em id="eq_t">—</em></span><b>escada ▸</b></button>
 <div class="controls" id="controls">
   <div class="row"><button class="sm" id="p_half">½ pote</button><button class="sm" id="p_pot">Pote</button><button class="sm" id="p_all">All-in</button></div>
   <input type="range" id="slider" min="0" max="0" step="10">
@@ -484,12 +489,38 @@
   const ladderIdx=h=>h.cat===8?(h.ks[0]===12?0:1):8-h.cat+1;
   const mini=c=>{ const s=c&3, r=RK[c>>2]==='T'?'10':RK[c>>2]; return '<span class="mc'+(s===1||s===2?' r':'')+'">'+r+'<i>'+SU[s]+'</i></span>'; };
   $('ladder_list').innerHTML=LADDER.map((l,i)=>'<div class="rk" data-i="'+i+'"><span class="n">'+(i+1)+'</span><span class="t"><b>'+l[0]+'<span class="you">VOCÊ</span></b><small>'+l[1]+'</small></span><span class="ex">'+l[2].map(mini).join('')+'</span></div>').join('');
+  // chance de ganhar (0 a 100%): simula o resto da mão contra os adversários que ainda estão jogando
+  const COMBOS=[]; (function c(st,pk){ if(pk.length===5){ COMBOS.push(pk); return; } for(let i=st;i<7;i++) c(i+1,pk.concat(i)); })(0,[]);
+  const score=h=>h.cat*371293+h.ks.reduce((a,k,i)=>a+(k||0)*Math.pow(13,4-i),0);
+  function best7(cs){ let b=-1; for(const k of COMBOS){ const v=score(eval5([cs[k[0]],cs[k[1]],cs[k[2]],cs[k[3]],cs[k[4]]])); if(v>b) b=v; } return b; }
+  function winChance(hole,board,nOpp,iters){
+    const used=new Set(hole.concat(board)), deck=[]; for(let c=0;c<52;c++) if(!used.has(c)) deck.push(c);
+    const need=nOpp*2+(5-board.length); let win=0;
+    for(let it=0;it<iters;it++){
+      for(let i=0;i<need;i++){ const j=i+Math.floor(Math.random()*(deck.length-i)); const t=deck[i]; deck[i]=deck[j]; deck[j]=t; }
+      const b=board.concat(deck.slice(nOpp*2,need)), my=best7(hole.concat(b)); let lose=false, tie=0;
+      for(let o=0;o<nOpp;o++){ const v=best7([deck[o*2],deck[o*2+1]].concat(b)); if(v>my){ lose=true; break; } if(v===my) tie++; }
+      if(!lose) win+=1/(tie+1);
+    }
+    return win/iters;
+  }
+  let eqKey='';
+  function showChance(hole){
+    const opp=S.seats.filter((p,i)=>p&&i!==S.you&&p.inHand&&!p.folded).length;
+    const key=hole.join(',')+'|'+S.board.join(',')+'|'+opp; if(key===eqKey) return; eqKey=key;
+    let pct;
+    if(opp===0) pct=100;
+    else { pct=Math.round(winChance(hole,S.board,opp,S.board.length===5?400:700)*100); }
+    $('eq_t').textContent=pct+'%'; $('eq_bar').style.width=pct+'%';
+    $('eq_bar').style.background=pct>=60?'var(--green)':pct>=35?'var(--gold)':'#e0464e';
+    $('eq_t').style.color=pct>=60?'var(--green)':pct>=35?'var(--gold)':'#ff8a8a';
+  }
   let myLadder=-1;
   function updateMyHand(){
     const me=S&&S.you>=0?S.seats[S.you]:null, hole=me&&me.inHand&&!me.folded&&me.hole.length===2&&me.hole[0]>=0?me.hole:null;
     myLadder=-1;
-    if(hole){ const h=bestHand(hole.concat(S.board)); myLadder=ladderIdx(h); $('myhand_t').textContent='Sua mão: '+handName(h); $('myhand').classList.add('has'); }
-    else { $('myhand_t').textContent='Escada das mãos'; $('myhand').classList.remove('has'); }
+    if(hole){ const h=bestHand(hole.concat(S.board)); myLadder=ladderIdx(h); $('myhand_t').textContent=handName(h); $('myhand').classList.add('has'); showChance(hole); }
+    else { eqKey=''; $('myhand_t').textContent='Escada das mãos'; $('myhand').classList.remove('has'); }
     document.querySelectorAll('#ladder_list .rk').forEach(el=>el.classList.toggle('me',+el.dataset.i===myLadder));
   }
   $('myhand').onclick=()=>{ updateMyHand(); $('ladder').classList.add('show'); };
