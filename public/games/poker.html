@@ -364,7 +364,7 @@
       if(canAct().length>=2) await bettingRound(dealer+1);
     }
     await showdown(); render(); save(P[0].chips);
-    await sleep(winners.has(0)?3600:3000);
+    await sleep(winners.has(0)?8600:8000); // tempo para ver o resultado da mão
     return true;
   }
 
