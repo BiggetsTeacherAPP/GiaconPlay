@@ -4,6 +4,7 @@ import * as THREE from '/vendor/three/three.module.min.js';
 
 const RK = '23456789TJQKA', SU = ['♠', '♥', '♦', '♣'];
 const fmt = n => Number(n || 0).toLocaleString('pt-BR');
+const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const A = 3.1, B = 1.85;                 // raios do feltro (elipse)
 const ANG = [90, 150, 210, 270, 330, 30]; // lugar 0 = você, de frente para a câmera
 const COLORS = [0x2f6fd6, 0xd6492f, 0x8a3fd6, 0x2fa86b, 0xd69a2f, 0xd63f8a];
@@ -11,7 +12,7 @@ const CW = 0.36, CH = 0.5;                // tamanho da carta
 
 let renderer, scene, camera, root, holder, lastS = null, yaw = 0, pitch = 0, raf = 0;
 const seats = [], board = [], texCache = new Map();
-let potStack, potLabel, dealerBtn, myCards = [];
+let potStack, potLabel, dealerBtn, myCards = [], tagLayer;
 
 // ---------- texturas ----------
 function canvasTex(w, h, draw) {
@@ -241,6 +242,8 @@ function build(el) {
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping;
   el.appendChild(renderer.domElement);
+  // etiquetas dos jogadores em HTML: ficam sempre na tela (quem está fora de vista aparece na borda com seta)
+  tagLayer = document.createElement('div'); tagLayer.className = 'tags3d'; el.appendChild(tagLayer);
   scene = new THREE.Scene();
   scene.fog = new THREE.Fog(0x12081c, 7, 16);
   camera = new THREE.PerspectiveCamera(58, 1, 0.05, 50);
@@ -290,6 +293,7 @@ function build(el) {
     s.avatar = null; s.avatarName = null; s.mood = '';
     s.label = textSprite(0.5); const lp = seatPos(k, k === 0 ? 0.9 : 1.32); s.label.position.set(lp.x, k === 0 ? 0.08 : 1.35, lp.z);
     if (k === 0) { s.label.scale.set(0.9, 0.35, 1); s.label.position.y = 0.32; }
+    if (k !== 0) { s.label.visible = false; s.tag = document.createElement('div'); s.tag.className = 'tag3d'; tagLayer.appendChild(s.tag); }
     root.add(s.label);
     s.cards = [cardMesh(), cardMesh()];
     s.cards.forEach((c, i) => {
@@ -353,7 +357,29 @@ function frame(t) {
   let focus = new THREE.Vector3(0, 0.3, 0);
   if (lastS && lastS.turn >= 0) { const tk = (lastS.turn - Math.max(0, lastS.you) + 6) % 6; focus = tk === 0 ? camera.position.clone() : seatPos(tk, 1.3).setY(0.6); }
   seats.forEach(s => { if (!s.avatar || !s.avatar.visible) return; if (s.avatar.userData.medal) animateMedal(s.avatar, t, s.mood); else animateAvatar(s.avatar, t, s.mood, s.mood === 'turn' ? new THREE.Vector3(0, 0.1, 0) : focus); });
+  placeTags();
   renderer.render(scene, camera);
+}
+const _v = new THREE.Vector3(), _c = new THREE.Vector3();
+// etiquetas nos cantos (como você marcou): os de trás em cima, os da frente embaixo; o do meio fica sobre o boneco
+const CORNER = { 2: 'tl', 4: 'tr', 1: 'bl', 5: 'br' };
+function placeTags() {
+  const w = holder.clientWidth, h = holder.clientHeight, m = 8;
+  seats.forEach(s => {
+    if (!s.tag) return;
+    const tw = s.tag.offsetWidth || 90, th = s.tag.offsetHeight || 50, c = CORNER[s.k];
+    let x, y;
+    if (c) {
+      x = c[1] === 'l' ? m : w - tw - m;
+      y = c[0] === 't' ? m : h - th - m;
+    } else {
+      const sp = seatPos(s.k, 1.3); _v.set(sp.x, 1.35, sp.z).project(camera);
+      x = Math.max(m, Math.min(w - tw - m, (_v.x + 1) / 2 * w - tw / 2));
+      y = Math.max(44, Math.min(h * 0.5, (1 - _v.y) / 2 * h - th / 2)); // abaixo do aviso de vez
+    }
+    s.tag.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px)';
+    s.tag.dataset.edge = c ? c[1] : '';
+  });
 }
 
 // ---------- atualiza com o estado do jogo ----------
@@ -364,8 +390,12 @@ function update(S) {
     const i = (k + off) % 6, p = S.seats[i], s = seats[k];
     const mode = !p ? 'fold' : p.win ? 'win' : S.turn === i ? 'turn' : p.folded ? 'fold' : '';
     const key = p ? [p.name, p.chips, p.last, p.hand, mode, p.fav].join('|') : 'empty';
-    if (s.labelKey !== key) {
+    if (s.tag && s.labelKey !== key) {
       s.labelKey = key;
+      s.tag.className = 'tag3d' + (mode ? ' ' + mode : '') + (p ? '' : ' empty');
+      s.tag.innerHTML = p ? (p.photo ? '<img src="/api/foto/' + encodeURIComponent(p.photo) + '" alt="">' : '') + '<b>' + (p.fav ? '★ ' : '') + esc(p.name) + (p.off ? ' (saiu)' : '') + '</b><i>' + fmt(p.chips) + '</i><small>' + esc(p.hand || p.last || '') + '</small><u></u>' : '<b>Lugar livre</b>';
+    }
+    if (false && s.labelKey !== key) {
       setSprite(s.label, labelTex(p ? [(p.fav ? '★ ' : '') + (i === S.you ? 'Você' : p.name) + (p.off ? ' (saiu)' : ''), fmt(p.chips), p.hand || p.last] : ['Lugar livre', '', ''], mode));
     }
     if (k !== 0) {
