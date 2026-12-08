@@ -361,30 +361,24 @@ function frame(t) {
   renderer.render(scene, camera);
 }
 const _v = new THREE.Vector3(), _c = new THREE.Vector3();
+// etiquetas nos cantos (como você marcou): os de trás em cima, os da frente embaixo; o do meio fica sobre o boneco
+const CORNER = { 2: 'tl', 4: 'tr', 1: 'bl', 5: 'br' };
 function placeTags() {
-  const w = holder.clientWidth, h = holder.clientHeight, m = 6, list = [];
+  const w = holder.clientWidth, h = holder.clientHeight, m = 8;
   seats.forEach(s => {
     if (!s.tag) return;
-    const sp = seatPos(s.k, 1.3); _v.set(sp.x, 1.35, sp.z);
-    _c.copy(_v).applyMatrix4(camera.matrixWorldInverse); // no espaço da câmera: z negativo = na frente
-    _v.project(camera);
-    let x = (_v.x + 1) / 2 * w, y = (1 - _v.y) / 2 * h;
-    const tw = s.tag.offsetWidth || 90, th = s.tag.offsetHeight || 50;
-    if (_c.z > -0.1) x = _c.x < 0 ? 0 : w;
-    let edge = '';
-    if (x - tw / 2 < m) { x = tw / 2 + m; edge = 'l'; } else if (x + tw / 2 > w - m) { x = w - tw / 2 - m; edge = 'r'; }
-    y = Math.max(th / 2 + 6, Math.min(h * 0.55, y));
-    list.push({ s, x, y, tw, th, edge });
-  });
-  // não deixa uma etiqueta ficar em cima da outra: empurra para baixo quem se sobrepõe
-  list.sort((a, b) => a.y - b.y);
-  for (let i = 0; i < list.length; i++) for (let j = 0; j < i; j++) {
-    const a = list[j], b = list[i];
-    if (Math.abs(a.x - b.x) < (a.tw + b.tw) / 2 + 4 && b.y - a.y < (a.th + b.th) / 2 + 4) b.y = a.y + (a.th + b.th) / 2 + 4;
-  }
-  list.forEach(({ s, x, y, tw, th, edge }) => {
-    s.tag.style.transform = 'translate(' + (x - tw / 2).toFixed(1) + 'px,' + (y - th / 2).toFixed(1) + 'px)';
-    s.tag.dataset.edge = edge;
+    const tw = s.tag.offsetWidth || 90, th = s.tag.offsetHeight || 50, c = CORNER[s.k];
+    let x, y;
+    if (c) {
+      x = c[1] === 'l' ? m : w - tw - m;
+      y = c[0] === 't' ? m : h - th - m;
+    } else {
+      const sp = seatPos(s.k, 1.3); _v.set(sp.x, 1.35, sp.z).project(camera);
+      x = Math.max(m, Math.min(w - tw - m, (_v.x + 1) / 2 * w - tw / 2));
+      y = Math.max(44, Math.min(h * 0.5, (1 - _v.y) / 2 * h - th / 2)); // abaixo do aviso de vez
+    }
+    s.tag.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px)';
+    s.tag.dataset.edge = c ? c[1] : '';
   });
 }
 
