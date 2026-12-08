@@ -119,6 +119,13 @@
   .hint3d{position:absolute;left:50%;bottom:8px;top:auto;transform:translateX(-50%);font-size:11px;color:rgba(255,255,255,.6);pointer-events:none;transition:opacity 1s;white-space:nowrap;}
   body.m3d .table{display:none;} body.m3d .table3d{display:block;} body.m3d .neon{display:none;}
   .sm.v3.on{background:linear-gradient(145deg,var(--gold),var(--gold2));color:#2a2000;border-color:var(--gold2);}
+  .me{display:flex;align-items:center;gap:12px;justify-content:center;margin-bottom:12px;}
+  .ph{width:72px;height:72px;border-radius:50%;border:3px solid var(--gold);background:#0b1222;display:flex;align-items:center;justify-content:center;overflow:hidden;cursor:pointer;flex:none;box-shadow:0 0 12px rgba(245,197,24,.35);}
+  .ph img{width:100%;height:100%;object-fit:cover;display:none;} .ph.has img{display:block;} .ph.has span{display:none;}
+  .ph span{font-size:30px;color:var(--gold);font-weight:800;}
+  .phbt{display:flex;flex-direction:column;gap:6px;}
+  .av{width:30px;height:30px;border-radius:50%;object-fit:cover;border:2px solid var(--gold);display:block;margin:-18px auto 2px;background:#0b1222;}
+  .fr .fav{width:30px;height:30px;border-radius:50%;object-fit:cover;border:2px solid var(--gold2);flex:none;}
   .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(40px);background:#141d33;border:1px solid var(--gold2);color:var(--txt);padding:10px 16px;border-radius:14px;font-size:13px;opacity:0;pointer-events:none;transition:.25s;z-index:20;display:flex;gap:10px;align-items:center;max-width:92vw;}
   .toast.show{opacity:1;transform:translateX(-50%);pointer-events:auto;}
 </style>
@@ -175,6 +182,10 @@
 <div class="ovl show" id="lobby"><div class="box wide">
   <h3>Poker com amigos</h3>
   <p id="hello">Crie uma sala e mande o código, ou entre na sala de alguém.</p>
+  <div class="me">
+    <label class="ph" id="ph_box" title="Escolher foto"><img id="ph_img" alt=""><span id="ph_plus">+</span><input type="file" id="f_photo" accept="image/*" hidden></label>
+    <div class="phbt"><button class="sm mini" id="b_photo">Escolher foto</button><button class="sm mini x" id="b_photo_del">Tirar foto</button></div>
+  </div>
   <input class="inp" id="i_name" maxlength="16" placeholder="Seu nome na mesa">
   <label class="chk"><input type="checkbox" id="c_bots" checked> Completar a mesa com bots</label>
   <button class="br" id="b_create">Criar sala</button>
@@ -189,6 +200,7 @@
 <div class="ovl" id="friends"><div class="box wide">
   <h3>Amigos</h3>
   <p class="mut">Toque no nome de um jogador na mesa para marcar como amigo ★.</p>
+  <button class="sm" id="b_photo2">Trocar minha foto</button>
   <div class="flist" id="flist"></div>
   <button class="sm" id="b_closef">Fechar</button>
 </div></div>
@@ -225,7 +237,10 @@
     ws.onclose=()=>{ setTimeout(connect,1500); };
   }
   function onMsg(m){
-    if(m.t==='hello'){ logged=m.logged; if(m.name&&!$('i_name').value) $('i_name').value=m.name;
+    if(m.t==='hello'){ logged=m.logged; myPhoto=m.photo;
+      const local=store.get('gp_poker_foto');
+      if(m.photo&&!local) showPhoto('/api/foto/'+m.photo);
+      else if(local&&!m.photo) send({t:'photo',data:local}); if(m.name&&!$('i_name').value) $('i_name').value=m.name;
       $('glink').style.display=logged?'none':'block';
       $('hello').textContent=logged?('Olá, '+(m.name||'jogador')+'! Crie uma sala ou entre na de um amigo.'):'Crie uma sala e mande o código, ou entre na sala de alguém.'; }
     else if(m.t==='joined'){ code=m.code; wantRoom=m.code; store.set(tokKey(code),m.token); store.set('gp_poker_name',myName());
@@ -233,11 +248,34 @@
     else if(m.t==='state'){ S=m; render(); }
     else if(m.t==='error'){ $('err').textContent=m.msg; toast(m.msg); if(!S){ wantRoom=null; } }
     else if(m.t==='info'){ toast(m.msg); }
+    else if(m.t==='photo'){ myPhoto=m.photo; }
     else if(m.t==='left'){ S=null; code=null; wantRoom=null; history.replaceState(null,'','?'); $('lobby').classList.add('show'); send({t:'friends'}); }
     else if(m.t==='friends'){ lastFriends=m.list||[]; drawFriends(); }
     else if(m.t==='invite'){ showInvite(m); }
   }
   const myName=()=>($('i_name').value||'').trim().slice(0,16);
+
+  // ---------- foto de perfil (aparece na mesa no lugar do boneco) ----------
+  let myPhoto=null;
+  function showPhoto(src){ const b=$('ph_box'); if(src){ $('ph_img').src=src; b.classList.add('has'); } else { $('ph_img').removeAttribute('src'); b.classList.remove('has'); } $('b_photo_del').style.display=src?'':'none'; }
+  showPhoto(store.get('gp_poker_foto'));
+  function pickPhoto(){ $('f_photo').click(); }
+  $('b_photo').onclick=pickPhoto; $('b_photo2').onclick=pickPhoto;
+  $('f_photo').onchange=e=>{
+    const f=e.target.files&&e.target.files[0]; e.target.value=''; if(!f) return;
+    if(!/^image\//.test(f.type)){ toast('Escolha uma imagem'); return; }
+    const img=new Image(), url=URL.createObjectURL(f);
+    img.onload=()=>{
+      // recorta o centro e reduz para 160×160 antes de enviar
+      const c=document.createElement('canvas'); c.width=c.height=160; const g=c.getContext('2d');
+      const s=Math.min(img.width,img.height); g.drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,160,160);
+      let q=0.85, data=c.toDataURL('image/jpeg',q); while(data.length>70000&&q>0.4){ q-=0.15; data=c.toDataURL('image/jpeg',q); }
+      URL.revokeObjectURL(url); store.set('gp_poker_foto',data); showPhoto(data); send({t:'photo',data}); toast('Foto atualizada');
+    };
+    img.onerror=()=>{ URL.revokeObjectURL(url); toast('Não deu para abrir essa imagem'); };
+    img.src=url;
+  };
+  $('b_photo_del').onclick=()=>{ store.del('gp_poker_foto'); showPhoto(null); send({t:'photo',data:null}); toast('Foto removida'); };
 
   // ---------- lobby ----------
   $('i_name').value=store.get('gp_poker_name')||'';
@@ -260,7 +298,7 @@
   // ---------- amigos ----------
   function drawFriends(){
     const html=!logged?'<div class="mut">Entre com o Google para ter amigos.</div>':
-      (lastFriends.length?lastFriends.map(f=>'<div class="fr"><span class="dot'+(f.online?' on':'')+'"></span><span class="fn">'+esc(f.name)+'<small>'+(f.online?(f.room?'Jogando na sala '+f.room:'Online'):'Offline')+'</small></span>'+
+      (lastFriends.length?lastFriends.map(f=>'<div class="fr"><span class="dot'+(f.online?' on':'')+'"></span>'+(f.photo?'<img class="fav" src="/api/foto/'+encodeURIComponent(f.photo)+'" alt="">':'')+'<span class="fn">'+esc(f.name)+'<small>'+(f.online?(f.room?'Jogando na sala '+f.room:'Online'):'Offline')+'</small></span>'+
         (f.room&&f.room!==code?'<button class="sm mini" data-go="'+f.room+'">Entrar</button>':'')+
         (code&&f.online&&f.room!==code?'<button class="sm mini" data-inv="'+f.pid+'">Convidar</button>':'')+
         '<button class="sm mini x" data-del="'+f.pid+'">✕</button></div>').join(''):'<div class="mut">Nenhum amigo ainda. Na mesa, toque no nome de alguém para adicionar.</div>');
@@ -320,7 +358,7 @@
       const i=(k+off)%6, p=S.seats[i], el=seatEls[k], b=betEls[k];
       if(!p){ el.className='seat empty'; el.querySelector('.nm').textContent='Lugar livre'; el.querySelector('.stk').textContent=''; el.querySelector('.act').textContent=''; el.querySelector('.hole').innerHTML=''; el.querySelector('.hand').textContent=''; b.style.display='none'; continue; }
       el.className='seat'+(p.folded?' folded':'')+(S.turn===i?' turn':'')+(S.dealer===i?' btn':'')+(p.win?' win':'')+(p.bot?' bot':'')+(p.off?' off':'')+(p.pid&&i!==S.you?' tap':'');
-      el.querySelector('.nm').innerHTML=(p.fav?'<span class="star">★</span>':'')+esc(i===S.you?'Você':p.name)+(p.off?' <small>(saiu)</small>':'');
+      el.querySelector('.nm').innerHTML=(p.photo?'<img class="av" src="/api/foto/'+encodeURIComponent(p.photo)+'" alt="">':'')+(p.fav?'<span class="star">★</span>':'')+esc(i===S.you?'Você':p.name)+(p.off?' <small>(saiu)</small>':'');
       el.querySelector('.stk').textContent=fmt(p.chips);
       el.querySelector('.act').textContent=p.last;
       el.querySelector('.hole').innerHTML=p.hole.map(c=>cardHTML(c,k===0)).join('');

@@ -186,6 +186,31 @@ function avatar(name) {
   g.userData = { mats, head, torso, arms, eyes, mouth, blinkAt: 1000 + Math.random() * 3000, seed: Math.random() * 10 };
   return g;
 }
+// foto de perfil no lugar do boneco: medalhão redondo com moldura dourada (estilo 8 Ball Pool)
+const photoLoader = new THREE.TextureLoader();
+function medallion(key) {
+  const g = new THREE.Group(), mats = [];
+  const M = m => { mats.push(m); return m; };
+  const chair = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.95, 0.1), M(std(0x3a1410, 0.7))); chair.position.set(0, 0.2, -0.34); g.add(chair);
+  const disc = new THREE.Group(); disc.position.set(0, 0.8, 0); disc.scale.setScalar(1.25); g.add(disc);
+  const back = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.04, 48), M(std(0x0e1424, 0.5))); back.rotation.x = Math.PI / 2; back.position.z = -0.025; disc.add(back);
+  const tex = photoLoader.load('/api/foto/' + encodeURIComponent(key)); tex.colorSpace = THREE.SRGBColorSpace;
+  const face = new THREE.Mesh(new THREE.CircleGeometry(0.27, 48), M(new THREE.MeshBasicMaterial({ map: tex }))); face.position.z = 0.0; disc.add(face);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.025, 12, 64), M(std(0xd9a93a, 0.25, { metalness: 0.85 }))); disc.add(ring);
+  const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.05, 0.55, 12), M(std(0xd9a93a, 0.3, { metalness: 0.8 }))); stand.position.set(0, 0.25, -0.03); g.add(stand);
+  disc.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  g.userData = { mats, medal: disc, seed: Math.random() * 10 };
+  return g;
+}
+function animateMedal(av, t, mood) {
+  const u = av.userData;
+  u.medal.position.y = 0.8 + Math.sin(t * 0.002 + u.seed) * 0.01 + (mood === 'win' ? Math.abs(Math.sin(t * 0.012)) * 0.08 : 0);
+  // a foto sempre vira para você, como no 8 Ball Pool
+  u.medal.lookAt(camera.position);
+  if (mood === 'win') u.medal.rotateZ(Math.sin(t * 0.01) * 0.12);
+  const sc = 1.25 * (mood === 'turn' ? 1.08 + Math.sin(t * 0.008) * 0.03 : 1); u.medal.scale.setScalar(sc);
+  av.position.y = av.userData.baseY;
+}
 // anima respiração, piscar, olhar e reações
 function animateAvatar(av, t, mood, lookAt) {
   const u = av.userData, ph = u.seed;
@@ -327,7 +352,7 @@ function frame(t) {
   // bonecos olham para quem está jogando; na sua vez, olham para você
   let focus = new THREE.Vector3(0, 0.3, 0);
   if (lastS && lastS.turn >= 0) { const tk = (lastS.turn - Math.max(0, lastS.you) + 6) % 6; focus = tk === 0 ? camera.position.clone() : seatPos(tk, 1.3).setY(0.6); }
-  seats.forEach(s => { if (s.avatar && s.avatar.visible) animateAvatar(s.avatar, t, s.mood, s.mood === 'turn' ? new THREE.Vector3(0, 0.1, 0) : focus); });
+  seats.forEach(s => { if (!s.avatar || !s.avatar.visible) return; if (s.avatar.userData.medal) animateMedal(s.avatar, t, s.mood); else animateAvatar(s.avatar, t, s.mood, s.mood === 'turn' ? new THREE.Vector3(0, 0.1, 0) : focus); });
   renderer.render(scene, camera);
 }
 
@@ -344,9 +369,10 @@ function update(S) {
       setSprite(s.label, labelTex(p ? [(p.fav ? '★ ' : '') + (i === S.you ? 'Você' : p.name) + (p.off ? ' (saiu)' : ''), fmt(p.chips), p.hand || p.last] : ['Lugar livre', '', ''], mode));
     }
     if (k !== 0) {
-      if (p && s.avatarName !== p.name) {
-        if (s.avatar) { root.remove(s.avatar); s.avatar.traverse(o => { if (o.geometry) o.geometry.dispose(); }); s.avatar.userData.mats.forEach(m => m.dispose()); }
-        s.avatar = avatar(p.name); s.avatarName = p.name;
+      const want = p ? (p.photo ? 'foto:' + p.photo : 'boneco:' + p.name) : null;
+      if (p && s.avatarName !== want) {
+        if (s.avatar) { root.remove(s.avatar); s.avatar.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material.map && o.material.map.image instanceof HTMLImageElement) o.material.map.dispose(); }); s.avatar.userData.mats.forEach(m => m.dispose()); }
+        s.avatar = p.photo ? medallion(p.photo) : avatar(p.name); s.avatarName = want;
         const sp = seatPos(k, 1.3); s.avatar.position.set(sp.x, -0.18, sp.z); s.avatar.userData.baseY = -0.18; s.avatar.lookAt(0, -0.18, 0); root.add(s.avatar);
       }
       if (s.avatar) {
