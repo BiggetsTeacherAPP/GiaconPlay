@@ -139,6 +139,22 @@
   .phbt{display:flex;flex-direction:column;gap:6px;}
   .av{width:40px;height:40px;border-radius:50%;object-fit:cover;border:2px solid var(--gold);display:none;margin:-24px auto 3px;background:#0b1222;box-shadow:0 2px 8px rgba(0,0,0,.6);position:relative;z-index:1;}
   .fr .fav{width:30px;height:30px;border-radius:50%;object-fit:cover;border:2px solid var(--gold2);flex:none;}
+  .myhand{width:100%;max-width:460px;margin:8px 12px 0;display:flex;justify-content:space-between;align-items:center;gap:8px;background:#0e1424;border:1px solid var(--line);border-radius:12px;color:var(--txt);font:inherit;font-size:13px;font-weight:700;padding:8px 12px;cursor:pointer;}
+  .myhand b{color:var(--gold);font-size:12px;font-weight:700;white-space:nowrap;}
+  .myhand.has{border-color:var(--gold2);} .myhand.has span{color:var(--gold);}
+  .lad{max-width:420px;max-height:88vh;overflow:auto;}
+  .rk{display:flex;align-items:center;gap:10px;padding:7px 8px;border-radius:12px;border:1px solid transparent;text-align:left;}
+  .rk + .rk{margin-top:2px;}
+  .rk .n{width:20px;font-weight:800;color:var(--mut);font-size:13px;text-align:center;flex:none;}
+  .rk .t{flex:1;min-width:0;} .rk .t b{display:block;font-size:14px;} .rk .t small{display:block;font-size:11px;color:var(--mut);line-height:1.2;}
+  .rk .ex{display:flex;gap:2px;flex:none;}
+  .mc{width:19px;height:27px;border-radius:4px;background:#fbfbf7;color:#111;font-size:10px;font-weight:800;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1;}
+  .mc.r{color:#d11a2a;} .mc i{font-style:normal;font-size:10px;}
+  .rk.me{border-color:var(--gold);background:rgba(245,197,24,.1);box-shadow:0 0 12px rgba(245,197,24,.25);}
+  .rk.me .n{color:var(--gold);}
+  .rk .you{display:none;font-size:10px;font-weight:800;color:#2a2000;background:var(--gold);border-radius:6px;padding:1px 5px;margin-left:6px;vertical-align:middle;}
+  .rk.me .you{display:inline-block;}
+  @media (max-width:400px){ .mc{width:16px;height:23px;font-size:9px;} .rk .t small{font-size:10px;} }
   .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(40px);background:#141d33;border:1px solid var(--gold2);color:var(--txt);padding:10px 16px;border-radius:14px;font-size:13px;opacity:0;pointer-events:none;transition:.25s;z-index:20;display:flex;gap:10px;align-items:center;max-width:92vw;}
   .toast.show{opacity:1;transform:translateX(-50%);pointer-events:auto;}
 </style>
@@ -184,6 +200,7 @@
   <div class="center"><div class="board" id="board"></div><div class="pot" id="pot">Pote 0</div><div class="msg" id="msg"></div></div>
 </div>
 <div class="table3d" id="table3d"><div class="msg3d" id="msg3d"></div><div class="hint3d" id="hint3d">Arraste para olhar em volta · toque duplo centraliza</div></div>
+<button class="myhand" id="myhand"><span id="myhand_t">Escada das mãos</span><b>ver escada ▸</b></button>
 <div class="controls" id="controls">
   <div class="row"><button class="sm" id="p_half">½ pote</button><button class="sm" id="p_pot">Pote</button><button class="sm" id="p_all">All-in</button></div>
   <input type="range" id="slider" min="0" max="0" step="10">
@@ -226,6 +243,12 @@
 </div></div>
 
 <div class="ovl" id="ovl"><div class="box"><h3>Sem fichas</h3><p>Suas fichas acabaram. Pegue mais 10.000 fichas grátis e volte para a mesa.</p><button class="br" id="b_free">Pegar 10.000 fichas</button></div></div>
+<div class="ovl" id="ladder"><div class="box wide lad">
+  <h3>Escada das mãos</h3>
+  <p class="mut">Da mais forte (em cima) para a mais fraca. Vale a melhor combinação de 5 cartas entre as suas 2 e as 5 da mesa.</p>
+  <div id="ladder_list"></div>
+  <button class="sm" id="b_closel">Fechar</button>
+</div></div>
 <div class="toast" id="toast"></div>
 <script>
 (function(){
@@ -384,6 +407,7 @@
     $('msg').textContent=S.act?'Sua vez':(S.waiting?'Você entra na próxima mão':S.msg);
     $('msg3d').textContent=$('msg').textContent;
     if(window.Poker3D&&is3d) window.Poker3D.update(S);
+    if(typeof updateMyHand==='function') updateMyHand();
     const me=S.you>=0?S.seats[S.you]:null;
     $('bal').textContent=me?fmt(me.chips):'—';
     $('ovl').classList.toggle('show',!!S.rebuy);
@@ -424,6 +448,54 @@
   bR.onclick=()=>{ if(!A) return; const v=+sl.value; if(isAllin(v)&&!confirmAllin(bR,'raise')) return; act({type:'raise',to:v}); };
 
   let tt; function toast(t){ const el=$('toast'); el.textContent=t; el.classList.add('show'); clearTimeout(tt); clearTimeout(el._h); tt=setTimeout(()=>el.classList.remove('show'),2600); }
+  // ---------- escada das mãos ----------
+  const RN=['2','3','4','5','6','7','8','9','10','J','Q','K','A'];
+  function eval5(cs){ const rs=cs.map(c=>c>>2).sort((a,b)=>b-a), fl=cs.every(c=>(c&3)===(cs[0]&3)); let st=-1;
+    if(new Set(rs).size===5){ if(rs[0]-rs[4]===4) st=rs[0]; else if(rs[0]===12&&rs[1]===3) st=3; }
+    const cnt={}; rs.forEach(r=>cnt[r]=(cnt[r]||0)+1); const g=Object.keys(cnt).map(r=>[cnt[r],+r]).sort((a,b)=>b[0]-a[0]||b[1]-a[1]); let cat,ks;
+    if(st>=0&&fl){cat=8;ks=[st];} else if(g[0][0]===4){cat=7;ks=[g[0][1],g[1][1]];} else if(g[0][0]===3&&g[1][0]===2){cat=6;ks=[g[0][1],g[1][1]];}
+    else if(fl){cat=5;ks=rs;} else if(st>=0){cat=4;ks=[st];} else if(g[0][0]===3){cat=3;ks=g.map(x=>x[1]);} else if(g[0][0]===2&&g[1][0]===2){cat=2;ks=g.map(x=>x[1]);}
+    else if(g[0][0]===2){cat=1;ks=g.map(x=>x[1]);} else {cat=0;ks=rs;}
+    return {cat,ks}; }
+  function bestHand(cards){
+    if(cards.length<5){ const rs=cards.map(c=>c>>2).sort((a,b)=>b-a); return rs.length===2&&rs[0]===rs[1]?{cat:1,ks:[rs[0]]}:{cat:0,ks:rs}; }
+    let best=null; const n=cards.length;
+    const score=h=>h.cat*1e10+h.ks.reduce((a,k,i)=>a+k*Math.pow(13,4-i),0);
+    (function comb(start,pick){ if(pick.length===5){ const h=eval5(pick.map(i=>cards[i])); if(!best||score(h)>score(best)) best=h; return; } for(let i=start;i<n;i++) comb(i+1,pick.concat(i)); })(0,[]);
+    return best; }
+  function handName(h){ const k=h.ks;
+    switch(h.cat){ case 8: return k[0]===12?'Royal flush':'Straight flush até '+RN[k[0]]; case 7: return 'Quadra de '+RN[k[0]]; case 6: return 'Full house, '+RN[k[0]]+' com '+RN[k[1]];
+      case 5: return 'Flush, '+RN[k[0]]+' alto'; case 4: return 'Sequência até '+RN[k[0]]; case 3: return 'Trinca de '+RN[k[0]]; case 2: return 'Dois pares, '+RN[k[0]]+' e '+RN[k[1]];
+      case 1: return 'Par de '+RN[k[0]]; default: return RN[k[0]]+' alto'; } }
+  const EX=(r,su)=>RK.indexOf(r)*4+su; // carta de exemplo: valor + naipe (0♠ 1♥ 2♦ 3♣)
+  const LADDER=[
+    ['Royal flush','A, K, Q, J e 10 do mesmo naipe',[EX('A',0),EX('K',0),EX('Q',0),EX('J',0),EX('T',0)]],
+    ['Straight flush','Sequência do mesmo naipe',[EX('9',1),EX('8',1),EX('7',1),EX('6',1),EX('5',1)]],
+    ['Quadra','Quatro cartas do mesmo valor',[EX('K',0),EX('K',1),EX('K',2),EX('K',3),EX('3',0)]],
+    ['Full house','Uma trinca + um par',[EX('Q',0),EX('Q',1),EX('Q',3),EX('7',2),EX('7',3)]],
+    ['Flush','Cinco cartas do mesmo naipe',[EX('A',2),EX('J',2),EX('8',2),EX('5',2),EX('2',2)]],
+    ['Sequência','Cinco cartas seguidas, naipes misturados',[EX('T',3),EX('9',1),EX('8',0),EX('7',2),EX('6',3)]],
+    ['Trinca','Três cartas do mesmo valor',[EX('8',0),EX('8',1),EX('8',2),EX('K',3),EX('4',0)]],
+    ['Dois pares','Dois pares diferentes',[EX('J',3),EX('J',1),EX('4',0),EX('4',2),EX('A',3)]],
+    ['Par','Duas cartas do mesmo valor',[EX('T',0),EX('T',2),EX('K',1),EX('7',3),EX('3',0)]],
+    ['Carta alta','Nenhuma combinação: vale a carta mais alta',[EX('A',1),EX('J',3),EX('9',0),EX('6',2),EX('2',1)]]
+  ];
+  // posição na escada (0 = royal flush ... 9 = carta alta)
+  const ladderIdx=h=>h.cat===8?(h.ks[0]===12?0:1):8-h.cat+1;
+  const mini=c=>{ const s=c&3, r=RK[c>>2]==='T'?'10':RK[c>>2]; return '<span class="mc'+(s===1||s===2?' r':'')+'">'+r+'<i>'+SU[s]+'</i></span>'; };
+  $('ladder_list').innerHTML=LADDER.map((l,i)=>'<div class="rk" data-i="'+i+'"><span class="n">'+(i+1)+'</span><span class="t"><b>'+l[0]+'<span class="you">VOCÊ</span></b><small>'+l[1]+'</small></span><span class="ex">'+l[2].map(mini).join('')+'</span></div>').join('');
+  let myLadder=-1;
+  function updateMyHand(){
+    const me=S&&S.you>=0?S.seats[S.you]:null, hole=me&&me.inHand&&!me.folded&&me.hole.length===2&&me.hole[0]>=0?me.hole:null;
+    myLadder=-1;
+    if(hole){ const h=bestHand(hole.concat(S.board)); myLadder=ladderIdx(h); $('myhand_t').textContent='Sua mão: '+handName(h); $('myhand').classList.add('has'); }
+    else { $('myhand_t').textContent='Escada das mãos'; $('myhand').classList.remove('has'); }
+    document.querySelectorAll('#ladder_list .rk').forEach(el=>el.classList.toggle('me',+el.dataset.i===myLadder));
+  }
+  $('myhand').onclick=()=>{ updateMyHand(); $('ladder').classList.add('show'); };
+  $('b_closel').onclick=()=>$('ladder').classList.remove('show');
+  $('ladder').onclick=e=>{ if(e.target.id==='ladder') $('ladder').classList.remove('show'); };
+
   // ---------- mesa 3D (primeira pessoa) ----------
   let is3d=false;
   function set3d(on){
