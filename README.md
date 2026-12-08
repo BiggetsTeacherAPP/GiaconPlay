@@ -31,6 +31,17 @@ No **Google Cloud Console**, adicione o endereco de retorno na chave OAuth:
 - `db/schema.sql` — tabelas `usuarios` (carteira) e `movimentos`
 - `scripts/db-init.js` — cria as tabelas
 
+## Poker online (salas com amigos)
+
+- Pagina: `/games/poker-online.html` (link de convite: `?sala=CODIGO`)
+- Servidor: `poker-online.js`, WebSocket em `/ws/poker`, ligado no `server.js`
+- O servidor embaralha e decide tudo; cada navegador so recebe as proprias cartas
+- Ate 6 jogadores por sala; o dono da sala escolhe se bots completam a mesa
+- 30 s por jogada (tempo esgotado: passa se puder, senao desiste); all-in pede confirmacao
+- Fichas de sala sao gratis (10.000), ficam so na sala e nao viram G3C, dinheiro nem servicos
+- Amigos: quem entrou com o Google marca outros jogadores como amigo (tabela `amigos`), ve quem esta online / em qual sala e manda convite
+- Salas ficam na memoria do servidor: um novo deploy encerra as salas abertas
+
 ## Proximos passos
 
 - [ ] Plugar a chave do Google e testar o login

@@ -52,7 +52,8 @@
   </section>
   <h2>Estante de jogos</h2>
   <div class="grid">
-    <div class="game" onclick="abrir('poker')"><div class="art g5">♠️<span class="tag on">Novo</span></div><div class="body"><div class="nm">Poker</div><div class="st">Texas Hold'em, mesa de 6</div></div></div>
+    <div class="game" onclick="abrir('poker-online')"><div class="art g5">👥<span class="tag on">Online</span></div><div class="body"><div class="nm">Poker online</div><div class="st">Salas com amigos, até 6</div></div></div>
+    <div class="game" onclick="abrir('poker')"><div class="art g5">♠️<span class="tag on">Novo</span></div><div class="body"><div class="nm">Poker</div><div class="st">Treino contra bots</div></div></div>
     <div class="game" onclick="abrir('onriver')"><div class="art g4">✈️<span class="tag on">Jogar</span></div><div class="body"><div class="nm">On the River</div><div class="st">Aviãozinho retrô</div></div></div>
     <div class="game" onclick="abrir('sinuca')"><div class="art g1">🎱<span class="tag on">Jogar</span></div><div class="body"><div class="nm">Sinuca</div><div class="st">Bola 8 em 3D</div></div></div>
     <div class="game" onclick="abrir('truco')"><div class="art g2">🃏<span class="tag on">Jogar</span></div><div class="body"><div class="nm">Truco</div><div class="st">Paulista, em dupla</div></div></div>
@@ -77,6 +78,7 @@
     }catch(e){ document.getElementById('bal').textContent = '0'; }
   }
   function abrir(jogo){
+    if(jogo==='poker-online'){ location.href='/games/poker-online.html'; return; }
     if(jogo==='poker'){ location.href='/games/poker.html'; return; }
     if(jogo==='onriver'){ location.href='/games/onriver.html'; return; }
     if(jogo==='sinuca'){ window.open('https://claude.ai/artifact/6wc2Z568D46wzBeNLXKZ1t','_blank'); return; }
