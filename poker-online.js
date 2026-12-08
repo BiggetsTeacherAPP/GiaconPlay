@@ -352,7 +352,7 @@ class Room {
     this.showdown(); this.turn = -1; this.inHand = false;
     this.seats.forEach(p => { if (p) p.total = 0; });
     this.broadcast();
-    await sleep(3800);
+    await sleep(8800); // tempo para ver o resultado da mão
     return true;
   }
   async run() {

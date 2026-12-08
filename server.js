@@ -28,6 +28,8 @@ initDb();
 
 app.use(express.json());
 app.use(express.static('public'));
+// Three.js servido pelo próprio app (mesa 3D do poker), sem depender de CDN
+app.use('/vendor/three', express.static(require('path').join(__dirname, 'node_modules/three/build'), { maxAge: '30d' }));
 app.get('/healthz', (req, res) => res.json({ ok: true }));
 
 // --- Conta G3: login com Google (mesma chave usada nos outros apps do grupo) ---
